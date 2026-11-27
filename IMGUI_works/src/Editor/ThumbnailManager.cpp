@@ -338,7 +338,7 @@ namespace
     }
 }
 
-void Editor_DrawAssetThumbnail(EditorContext& context, const std::string& reference, std::string_view type)
+void Editor_DrawAssetThumbnail(EditorContext& context, const std::string& reference, std::string_view type, float size)
 {
     thumbnails.CheckProject(context);
     const bool builtin = reference.starts_with("builtin:");
@@ -363,13 +363,13 @@ void Editor_DrawAssetThumbnail(EditorContext& context, const std::string& refere
             if (request.directTexture)
             {
                 CheckDisk(context, request, path);
-                Editor_DrawTextureThumbnail(context, AssetPaths::FromUtf8(reference).wstring());
+                Editor_DrawTextureThumbnail(context, AssetPaths::FromUtf8(reference).wstring(), 0, size);
                 return;
             }
             if (const auto descriptor = renderer.FindThumbnail(request.key))
             {
                 CheckDisk(context, request, path);
-                ImGui::Image(ImTextureID(descriptor), ImVec2(64, 64));
+                ImGui::Image(ImTextureID(descriptor), ImVec2(size, size));
                 if (ImGui::IsItemHovered())
                 {
                     ImGui::BeginTooltip();
@@ -388,11 +388,11 @@ void Editor_DrawAssetThumbnail(EditorContext& context, const std::string& refere
     }
     catch (const std::exception& error)
     {
-        ImGui::Dummy(ImVec2(64, 64));
+        ImGui::Dummy(ImVec2(size, size));
         ImGui::SetItemTooltip("%s", error.what());
         return;
     }
-    ImGui::Dummy(ImVec2(64, 64));
+    ImGui::Dummy(ImVec2(size, size));
 }
 
 void Editor_RenderThumbnails(EditorContext& context, D3DRenderAdapter& renderer)
