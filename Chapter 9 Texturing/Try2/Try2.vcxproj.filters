@@ -57,6 +57,18 @@
     <Filter Include="Graphics">
       <UniqueIdentifier>{74DFBA39-62F2-4D41-84A8-7C61D425060C}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Graphics\Textures">
+      <UniqueIdentifier>{EB04D379-F71F-5DDE-A33E-056044A619C1}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Materials">
+      <UniqueIdentifier>{72FEDBB3-46D8-57FC-9838-848F6FBBD4D2}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Models">
+      <UniqueIdentifier>{CE9B33FB-C1D0-5D6A-8826-91482E5A975B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Graphics\Documentation">
+      <UniqueIdentifier>{47C2FA9F-6A6A-54D3-A5E9-9F4465A460AC}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Serializer">
       <UniqueIdentifier>{71F78417-4C5B-47B2-9515-7CFE5F2CC683}</UniqueIdentifier>
     </Filter>
@@ -350,7 +362,7 @@
       <Filter>Graphics</Filter>
     </ClInclude>
     <None Include="MESH_UPLOAD_GUIDE.md">
-      <Filter>Graphics</Filter>
+      <Filter>Graphics\Documentation</Filter>
     </None>
     <ClCompile Include="RenderSystem.cpp">
       <Filter>Graphics</Filter>
@@ -481,15 +493,15 @@
     <Text Include="Shaders\Unlit.hlsl"><Filter>Shaders</Filter></Text>
   </ItemGroup>
   <ItemGroup>
-    <None Include="MATERIALS.md"><Filter>Graphics</Filter></None>
+    <None Include="MATERIALS.md"><Filter>Graphics\Documentation</Filter></None>
     <None Include="Scenes\MaterialsDemo.json"><Filter>Serializer\Scenes</Filter></None>
     <None Include="Scenes\MaterialsBaseline.json"><Filter>Serializer\Scenes</Filter></None>
     <None Include="..\..\tests\RunMaterialTests.ps1"><Filter>Engine\Profiling</Filter></None>
-    <None Include="Assets\MaterialDemo\Grille.obj"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialDemo\Grille.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialDemo\Normal.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialDemo\ORM.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialDemo\Emissive.png"><Filter>Graphics</Filter></None>
+    <None Include="Assets\MaterialDemo\Grille.obj"><Filter>Graphics\Models</Filter></None>
+    <None Include="Assets\MaterialDemo\Grille.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialDemo\Normal.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialDemo\ORM.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialDemo\Emissive.png"><Filter>Graphics\Textures</Filter></None>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\MaterialEditor.cpp"><Filter>Editor</Filter></ClCompile>
@@ -498,46 +510,46 @@
   <ItemGroup>
     <ClInclude Include="MaterialRenderState.h"><Filter>Graphics</Filter></ClInclude>
     <None Include="Scenes\MaterialRenderStatesDemo.json"><Filter>Serializer\Scenes</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\AddBlue.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\AddGreen.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\AddRed.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\AlphaBlue.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\AlphaGreen.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\AlphaRed.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Blue.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Card.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Gray.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Greater.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label1.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label1.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label2.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label2.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label3.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label3.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label4.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label4.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label5.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label5.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label6.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label6.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label7.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label7.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label8.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label8.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label9.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Label9.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Mask.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Mask.png"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\NoTest.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\NoWrite.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Orange.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Quad.obj"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Red.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\UnconditionalWrite.lsmaterial"><Filter>Graphics</Filter></None>
-    <None Include="Assets\MaterialRenderStatesDemo\Yellow.lsmaterial"><Filter>Graphics</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\AddBlue.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\AddGreen.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\AddRed.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\AlphaBlue.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\AlphaGreen.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\AlphaRed.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Blue.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Card.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Gray.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Greater.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label1.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label1.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label2.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label2.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label3.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label3.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label4.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label4.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label5.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label5.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label6.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label6.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label7.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label7.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label8.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label8.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label9.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Label9.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Mask.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Mask.png"><Filter>Graphics\Textures</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\NoTest.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\NoWrite.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Orange.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Quad.obj"><Filter>Graphics\Models</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Red.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\UnconditionalWrite.lsmaterial"><Filter>Graphics\Materials</Filter></None>
+    <None Include="Assets\MaterialRenderStatesDemo\Yellow.lsmaterial"><Filter>Graphics\Materials</Filter></None>
   </ItemGroup>
   <ItemGroup>
-    <None Include="MATERIAL_RENDER_STATES.md"><Filter>Graphics</Filter></None>
+    <None Include="MATERIAL_RENDER_STATES.md"><Filter>Graphics\Documentation</Filter></None>
     <None Include="..\..\tests\RunRenderStateTests.ps1"><Filter>Engine\Profiling</Filter></None>
   </ItemGroup>
   <ItemGroup>
