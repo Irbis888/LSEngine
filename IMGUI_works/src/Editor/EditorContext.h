@@ -4,6 +4,7 @@
 #include <string>
 #include <cstdint>
 #include <imgui.h>
+#include <Commons.h>
 
 class Engine;
 class ResourceManager;
@@ -69,6 +70,7 @@ struct EditorContext
 
 
     uint32_t materialPreviewMesh = 0;
+    MeshPreview meshPreview;
     float materialPreviewRotation = 0.0f;
     EditorViewportState viewport;
     std::string statusMessage;

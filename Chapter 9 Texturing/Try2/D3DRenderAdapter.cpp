@@ -158,6 +158,7 @@ void D3DRenderAdapter::PumpResourceUploads()
     const auto start = std::chrono::steady_clock::now();
     mResourceManager->PumpLoading(mUploadBudget.maxMilliseconds * 0.5);
     PumpTexturePreviews();
+    PumpThumbnailUploads();
     size_t uploadedBytes = 0;
     uint32_t textures = 0, meshes = 0;
     bool textureTurn = mTextureUploadTurn;
@@ -273,7 +274,7 @@ void D3DRenderAdapter::Init(void* windowHandle, uint32_t width, uint32_t height)
     // Create frame resources (one per frame in flight)
     for (int i = 0; i < NumFrameResources; ++i)
     {
-        mFrameResources.push_back(std::make_unique<FrameRes>(md3dDevice.Get(), 2, 16385, 16385));
+        mFrameResources.push_back(std::make_unique<FrameRes>(md3dDevice.Get(), 4, 16385, 16385));
     }
     mCurrFrameResourceIndex = 0;
     mCurrFrameResource = mFrameResources[mCurrFrameResourceIndex].get();
@@ -369,7 +370,7 @@ void D3DRenderAdapter::UpdateMainPassCB()
     DirectX::XMStoreFloat4x4(&mMainPassCB.InvView, invViewTranspose);
 
     // Build projection matrix (standard perspective)
-    const EditorTarget* renderTarget = mPassConstantIndex == 1 ? mMaterialPreview.get() :
+    const EditorTarget* renderTarget = mActivePreviewTarget ? mActivePreviewTarget :
         (mEditorScene ? mEditorTarget.get() : nullptr);
     const float renderWidth = renderTarget ? float(renderTarget->width) : float(mClientWidth);
     const float renderHeight = renderTarget ? float(renderTarget->height) : float(mClientHeight);
@@ -904,7 +905,7 @@ void D3DRenderAdapter::SetCamera(const CameraComponent& camera, const TransformC
     XMStoreFloat4x4(&mMainPassCB.InvView, XMMatrixTranspose(invView));
 
     // Build projection matrix (standard perspective)
-    const EditorTarget* renderTarget = mPassConstantIndex == 1 ? mMaterialPreview.get() :
+    const EditorTarget* renderTarget = mActivePreviewTarget ? mActivePreviewTarget :
         (mEditorScene ? mEditorTarget.get() : nullptr);
     const float renderWidth = renderTarget ? float(renderTarget->width) : float(mClientWidth);
     const float renderHeight = renderTarget ? float(renderTarget->height) : float(mClientHeight);
@@ -1302,6 +1303,15 @@ MeshGPU* D3DRenderAdapter::UploadMesh(MeshID meshId)
     return result;
 }
 
+void D3DRenderAdapter::QueueMeshUpload(MeshID mesh)
+{
+    if (mResourceManager && mResourceManager->GetMesh(mesh).state == ResourceState::CpuReady &&
+        mQueuedMeshes.insert(mesh).second)
+    {
+        mMeshUploads.push_back(mesh);
+    }
+}
+
 MeshGPU* D3DRenderAdapter::GetMeshGPU(MeshID meshId)
 {
     // Return if already uploaded
@@ -1372,8 +1382,11 @@ int D3DRenderAdapter::UploadTexture(TextureID textureId)
 {
     const std::string key = std::to_string(textureId);
     auto cached = mTextures.find(key);
-    if (cached != mTextures.end()) return cached->second->SrvHeapIndex;
-    if (!mResourceManager || mNextCbvSrvIndex >= mCbvSrvUavDescriptorCount) return -1;
+    if (cached != mTextures.end() && mResourceManager->GetTexture(textureId).state != ResourceState::CpuReady)
+    {
+        return cached->second->SrvHeapIndex;
+    }
+    if (!mResourceManager) return -1;
 
     const Texture& cpuTexture = mResourceManager->GetTexture(textureId);
     const ImageData& image = cpuTexture.imageData;
@@ -1383,7 +1396,8 @@ int D3DRenderAdapter::UploadTexture(TextureID textureId)
 
     const TextureViews views = GetTextureViews(image.format);
     const UINT descriptorCount = views.srgb == DXGI_FORMAT_UNKNOWN ? 1 : 2;
-    if (descriptorCount > mCbvSrvUavDescriptorCount - mNextCbvSrvIndex)
+    auto& available = mFreeTextureDescriptors[descriptorCount - 1];
+    if (available.empty() && descriptorCount > mCbvSrvUavDescriptorCount - mNextCbvSrvIndex)
     {
         return -1;
     }
@@ -1478,10 +1492,21 @@ int D3DRenderAdapter::UploadTexture(TextureID textureId)
         srvDesc.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         srvDesc.Texture2D.MipLevels = image.mipLevels;
     }
+    UINT descriptorIndex;
+    if (available.empty())
+    {
+        descriptorIndex = mNextCbvSrvIndex;
+        mNextCbvSrvIndex += descriptorCount;
+    }
+    else
+    {
+        descriptorIndex = available.back();
+        available.pop_back();
+    }
     CD3DX12_CPU_DESCRIPTOR_HANDLE handle(mCbvSrvUavHeap->GetCPUDescriptorHandleForHeapStart(),
-        mNextCbvSrvIndex, mCbvSrvUavDescriptorSize);
+        descriptorIndex, mCbvSrvUavDescriptorSize);
     md3dDevice->CreateShaderResourceView(textureGPU->Resource.Get(), &srvDesc, handle);
-    const int srvIndex = static_cast<int>(mNextCbvSrvIndex++);
+    const int srvIndex = static_cast<int>(descriptorIndex);
     textureGPU->SrvHeapIndex = srvIndex;
     D3D12_FEATURE_DATA_FORMAT_SUPPORT support{views.linear};
     textureGPU->surfaceTexture = srvDesc.ViewDimension == D3D12_SRV_DIMENSION_TEXTURE2D &&
@@ -1492,9 +1517,14 @@ int D3DRenderAdapter::UploadTexture(TextureID textureId)
         srvDesc.Format = image.format == views.srgb ? views.linear : views.srgb;
         handle.Offset(1, mCbvSrvUavDescriptorSize);
         md3dDevice->CreateShaderResourceView(textureGPU->Resource.Get(), &srvDesc, handle);
-        textureGPU->alternateSrvIndex = static_cast<int>(mNextCbvSrvIndex++);
+        textureGPU->alternateSrvIndex = srvIndex + 1;
     }
     textureGPU->uploadCompleteFence = mCurrentFence + 1;
+    if (cached != mTextures.end())
+    {
+        // ImGui may already have recorded a draw using the old descriptor this frame.
+        mRetiredTextures.emplace_back(mCurrentFence + 1, std::move(cached->second));
+    }
     mTextures[key] = std::move(textureGPU);
     mResourceManager->FinishTextureUpload(textureId);
     return srvIndex;
@@ -1502,6 +1532,12 @@ int D3DRenderAdapter::UploadTexture(TextureID textureId)
 
 void D3DRenderAdapter::CleanupMeshUploadBuffers()
 {
+    while (!mRetiredTextures.empty() && mRetiredTextures.front().first <= mFence->GetCompletedValue())
+    {
+        const auto& texture = mRetiredTextures.front().second;
+        mFreeTextureDescriptors[texture->alternateSrvIndex >= 0 ? 1 : 0].push_back(texture->SrvHeapIndex);
+        mRetiredTextures.pop_front();
+    }
     for (auto& [textureID, preview] : mTexturePreviews)
     {
         if (preview && preview->uploadCompleteFence && mFence->GetCompletedValue() >= preview->uploadCompleteFence)

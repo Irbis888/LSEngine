@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "9d9724dcce515453ad74ce4170718ae4",
+  "data": {
+    "name": "sponza",
+    "source": "Assets/Imported/Models/cc4c99414a5a7fa6/sponza.obj",
+    "bakeNodes": false
+  }
+}

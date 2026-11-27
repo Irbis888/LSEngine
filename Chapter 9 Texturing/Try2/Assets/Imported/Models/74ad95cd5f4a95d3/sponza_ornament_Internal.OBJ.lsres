@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "c07f645338b05bdd9b0ff24daf25d5e5",
+  "data": {
+    "name": "sponza_ornament_Internal",
+    "source": "Assets/Imported/Models/74ad95cd5f4a95d3/sponza_ornament_Internal.OBJ",
+    "bakeNodes": false
+  }
+}

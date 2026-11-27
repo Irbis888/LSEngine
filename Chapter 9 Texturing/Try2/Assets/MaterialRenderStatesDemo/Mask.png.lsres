@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "b4ab45eff39655a48f3a224c98e451f5",
+  "data": {
+    "name": "Mask",
+    "source": "Assets/MaterialRenderStatesDemo/Mask.png"
+  }
+}

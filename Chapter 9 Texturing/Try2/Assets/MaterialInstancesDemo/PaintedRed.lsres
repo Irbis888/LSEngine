@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "b96d8534dfc35fbeb3ff864182241139",
+  "data": {
+    "name": "Painted Red",
+    "parent": "uid:1425b075210d5f219556ab82fb95c671",
+    "overrides": {
+      "color": [
+        0.78,
+        0.12,
+        0.08
+      ]
+    }
+  }
+}

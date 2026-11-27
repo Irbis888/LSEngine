@@ -3,6 +3,8 @@
 #include <assimp/Importer.hpp>
 #include <assimp/scene.h>
 #include <assimp/postprocess.h>
+#include <assimp/matrix3x3.h>
+#include <assimp/GltfMaterial.h>
 
 #include <algorithm>
 #include <cmath>
@@ -69,7 +71,7 @@ namespace
         std::vector<MaterialDesc> materials;
     };
 
-    DecodedModel DecodeModel(const std::string& path, const ResourceManager::AssetSearch& search)
+    DecodedModel DecodeModel(const std::string& path, const ResourceManager::AssetSearch& search, bool bakeNodes, const std::vector<std::string>& selectedNodes)
     {
         ZoneScopedN("Model CPU read and decode");
         Assimp::Importer importer;
@@ -91,13 +93,31 @@ namespace
 
         // 1. Сначала загрузим все материалы сцены
         result.materials.resize(scene->mNumMaterials);
-        const auto modelDirectory = std::filesystem::path(path).parent_path();
+        const auto modelFile = AssetPaths::FromUtf8(path);
+        const auto modelDirectory = modelFile.parent_path();
+        const auto extension = modelFile.extension().wstring();
+        const bool gltf = _wcsicmp(extension.c_str(), L".gltf") == 0 || _wcsicmp(extension.c_str(), L".glb") == 0;
         const auto resolveMaterialTexture = [&](const aiString& texturePath)
         {
             const auto relativePath = std::filesystem::path(std::u8string(
                 reinterpret_cast<const char8_t*>(texturePath.C_Str()), texturePath.length));
             const auto modelPath = modelDirectory / relativePath;
-            return ResolveTexturePath((std::filesystem::exists(modelPath) ? modelPath : relativePath).wstring(), search);
+            if (std::filesystem::exists(modelPath))
+            {
+                return modelPath.lexically_normal().wstring();
+            }
+            if (relativePath.is_absolute())
+            {
+                for (const auto& folder : {modelDirectory, modelDirectory / "Textures", modelDirectory / "textures"})
+                {
+                    const auto relocated = folder / relativePath.filename();
+                    if (std::filesystem::is_regular_file(relocated))
+                    {
+                        return relocated.wstring();
+                    }
+                }
+            }
+            return ResolveTexturePath(relativePath.wstring(), search);
         };
 
         for (unsigned int i = 0; i < scene->mNumMaterials; ++i)
@@ -109,8 +129,44 @@ namespace
 
             aiString texPath;
 
-            // --- DIFFUSE ---
-            if (aiMat->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) == AI_SUCCESS)
+            if (gltf)
+            {
+                auto& base = mat.surface.emplace();
+                aiColor4D color;
+                if (aiMat->Get(AI_MATKEY_BASE_COLOR, color) == AI_SUCCESS)
+                {
+                    mat.color = {color.r, color.g, color.b};
+                    base.defaults.baseColor.a = color.a;
+                }
+                ai_real roughness = 0.5f;
+                aiMat->Get(AI_MATKEY_ROUGHNESS_FACTOR, roughness);
+                mat.roughness = roughness;
+                ai_real metallic = 0;
+                if (aiMat->Get(AI_MATKEY_METALLIC_FACTOR, metallic) == AI_SUCCESS)
+                {
+                    base.defaults.metallic = metallic;
+                }
+                int twoSided = 0;
+                aiMat->Get(AI_MATKEY_TWOSIDED, twoSided);
+                base.twoSided = twoSided != 0;
+                aiString mode;
+                if (aiMat->Get(AI_MATKEY_GLTF_ALPHAMODE, mode) == AI_SUCCESS)
+                {
+                    const std::string_view alphaMode(mode.C_Str());
+                    if (alphaMode == "MASK")
+                    {
+                        base.mode = SurfaceMode::Masked;
+                        aiMat->Get(AI_MATKEY_GLTF_ALPHACUTOFF, base.defaults.alphaCutoff);
+                    }
+                    else if (alphaMode == "BLEND")
+                    {
+                        base.renderState = MaterialRenderState::AlphaBlend();
+                    }
+                }
+            }
+
+            if ((gltf && aiMat->GetTexture(aiTextureType_BASE_COLOR, 0, &texPath) == AI_SUCCESS) ||
+                aiMat->GetTexture(aiTextureType_DIFFUSE, 0, &texPath) == AI_SUCCESS)
             {
                 mat.albedoTexture = resolveMaterialTexture(texPath);
             }
@@ -126,16 +182,19 @@ namespace
 
         }
 
-        // 2. Грузим меши
-
-        for (unsigned int m = 0; m < scene->mNumMeshes; ++m)
+        const auto append = [&](const aiMesh* sourceMesh, const aiMatrix4x4& transform, const std::string& nodeName)
         {
-            aiMesh* aMesh = scene->mMeshes[m];
+            const aiMesh* aMesh = sourceMesh;
+            const aiMatrix3x3 tangentTransform(transform);
+            aiMatrix3x3 normalTransform(tangentTransform);
+            normalTransform.Inverse().Transpose();
+            const bool reflected = tangentTransform.Determinant() < 0;
 
             Mesh::Submesh submesh;
 
             // старт индексов этого submesh в global index buffer
             submesh.indexOffset = static_cast<uint32_t>(mesh.indices.size());
+            submesh.name = nodeName.empty() ? aMesh->mName.C_Str() : nodeName;
             submesh.material = aMesh->mMaterialIndex; // Local material index until main-thread publication.
 
             uint32_t baseVertex = static_cast<uint32_t>(mesh.vertices.size());
@@ -145,30 +204,21 @@ namespace
             // =========================
             for (unsigned int i = 0; i < aMesh->mNumVertices; ++i)
             {
-                glm::vec3 pos(
-                    aMesh->mVertices[i].x,
-                    aMesh->mVertices[i].y,
-                    aMesh->mVertices[i].z
-                );
+                const aiVector3D transformed = transform * aMesh->mVertices[i];
+                const glm::vec3 pos(transformed.x, transformed.y, transformed.z);
 
                 glm::vec3 normal(0.0f);
                 if (aMesh->HasNormals())
                 {
-                    normal = glm::vec3(
-                        aMesh->mNormals[i].x,
-                        aMesh->mNormals[i].y,
-                        aMesh->mNormals[i].z
-                    );
+                    const auto value = (normalTransform * aMesh->mNormals[i]).NormalizeSafe();
+                    normal = glm::vec3(value.x, value.y, value.z);
                 }
 
                 glm::vec3 tangent(0.0f);
                 if (aMesh->HasTangentsAndBitangents())
                 {
-                    tangent = glm::vec3(
-                        aMesh->mTangents[i].x,
-                        aMesh->mTangents[i].y,
-                        aMesh->mTangents[i].z
-                    );
+                    const auto value = (tangentTransform * aMesh->mTangents[i]).NormalizeSafe();
+                    tangent = glm::vec3(value.x, value.y, value.z);
                 }
 
                 glm::vec2 uv(0.0f);
@@ -195,16 +245,64 @@ namespace
                 // Assimp already triangulated
                 for (unsigned int j = 0; j < face.mNumIndices; ++j)
                 {
-                    mesh.indices.push_back(baseVertex + face.mIndices[j]);
+                    const unsigned int corner = reflected ? face.mNumIndices - 1 - j : j;
+                    mesh.indices.push_back(baseVertex + face.mIndices[corner]);
                     localIndexCount++;
                 }
             }
 
             submesh.indexCount = localIndexCount;
 
-            mesh.submeshes.push_back(submesh);
+            if (submesh.indexCount != 0)
+            {
+                mesh.submeshes.push_back(std::move(submesh));
+            }
+        };
+        if (bakeNodes || !selectedNodes.empty())
+        {
+            std::unordered_set<std::string> foundNodes;
+            const auto visit = [&](auto&& self, const aiNode& node, const aiMatrix4x4& parent) -> void
+            {
+                const std::string name = node.mName.C_Str();
+                const bool selected = std::find(selectedNodes.begin(), selectedNodes.end(), name) != selectedNodes.end();
+                if (selected)
+                {
+                    foundNodes.insert(name);
+                }
+                const auto transform = parent * node.mTransformation;
+                if (selected || selectedNodes.empty())
+                {
+                    for (unsigned int index = 0; index < node.mNumMeshes; ++index)
+                    {
+                        append(scene->mMeshes[node.mMeshes[index]], transform, name);
+                    }
+                }
+                for (unsigned int index = 0; index < node.mNumChildren; ++index)
+                {
+                    self(self, *node.mChildren[index], transform);
+                }
+            };
+            visit(visit, *scene->mRootNode, aiMatrix4x4{});
+            for (const auto& node : selectedNodes)
+            {
+                if (!foundNodes.contains(node))
+                {
+                    throw std::runtime_error(path + ": import node is missing: " + node);
+                }
+            }
+        }
+        else
+        {
+            for (unsigned int index = 0; index < scene->mNumMeshes; ++index)
+            {
+                append(scene->mMeshes[index], aiMatrix4x4{}, {});
+            }
         }
 
+        if (mesh.vertices.empty() || mesh.indices.empty())
+        {
+            throw std::runtime_error(path + ": no triangles in the model");
+        }
         return result;
     }
 
@@ -219,6 +317,8 @@ struct ResourceManager::LoadingState
         std::string modelPath;
         std::wstring texturePath;
         std::shared_ptr<const AssetSearch> search; // Model material textures.
+        bool bakeNodes = false;
+        std::vector<std::string> nodes;
     };
     struct Result
     {
@@ -271,7 +371,7 @@ struct ResourceManager::LoadingState
             try
             {
                 if (result.request.texture) result.image = ImageIO::Load(result.request.texturePath);
-                else result.model = DecodeModel(result.request.modelPath, *result.request.search);
+                else result.model = DecodeModel(result.request.modelPath, *result.request.search, result.request.bakeNodes, result.request.nodes);
             }
             catch (const std::exception& error) { result.error = error.what(); }
             catch (...) { result.error = "Unknown CPU resource loading error"; }
@@ -462,11 +562,16 @@ void ResourceManager::PumpLoading(double maxMilliseconds)
                 {
                     auto& submesh = result.model.mesh.submeshes[submeshIndex];
                     submesh.material = materials.at(submesh.material);
+                    submesh.importedMaterial = submesh.material;
                     if (auto override = mMeshMaterialOverrides.find(id); override != mMeshMaterialOverrides.end())
                         submesh.material = override->second;
                     if (auto overrides = mSubmeshMaterialOverrides.find(id); overrides != mSubmeshMaterialOverrides.end())
+                    {
                         if (auto override = overrides->second.find(uint32_t(submeshIndex)); override != overrides->second.end())
-                            submesh.material = override->second;
+                        {
+                            submesh.material = override->second ? override->second : submesh.importedMaterial;
+                        }
+                    }
                 }
                 mesh = std::move(result.model.mesh);
                 // Material descriptions are released here; only pending mesh data stays charged.
@@ -618,6 +723,8 @@ void ResourceManager::SetAssetRoot(const std::filesystem::path& root, const std:
         search->textureDirectories.push_back(directory.is_absolute() || search->root.empty() ?
             directory : (search->root / directory).lexically_normal());
     mSearch = std::move(search);
+    mMeshAssets.clear();
+    RefreshAssetIndex();
 }
 
 std::filesystem::path ResourceManager::ResolveAssetPath(const std::string& path) const
@@ -633,22 +740,61 @@ std::wstring ResourceManager::ResolveTexture(const std::wstring& filename) const
     return ResolveTexturePath(filename, *mSearch);
 }
 
-MeshID ResourceManager::LoadMesh(const std::string& path)
+MeshID ResourceManager::LoadMesh(const std::string& path, bool shared, bool bakeNodes, const std::string& variant, const std::vector<std::string>& nodes)
 {
+    const std::string resolved = AssetPaths::ToUtf8(ResolveAssetPath(path));
+    std::error_code stampError;
+    const auto timestamp = std::filesystem::last_write_time(AssetPaths::FromUtf8(resolved), stampError);
+    const std::string key = resolved + (bakeNodes ? "|baked|" : "|legacy|") + variant +
+        "|" + std::to_string(stampError ? 0 : timestamp.time_since_epoch().count());
+    if (shared)
+    {
+        const auto cached = mMeshAssets.find(key);
+        if (cached != mMeshAssets.end() && GetMesh(cached->second).state != ResourceState::Failed)
+        {
+            return cached->second;
+        }
+    }
+    const auto publish = [&](MeshID id)
+    {
+        if (shared)
+        {
+            mMeshAssets.insert_or_assign(key, id);
+        }
+        return id;
+    };
     if (mLoading)
     {
         if (mLoading->stopped) throw std::logic_error("Resource loading has stopped");
         Mesh mesh;
         mesh.state = ResourceState::Loading;
         const MeshID id = CreateMesh(std::move(mesh));
-        mLoading->Enqueue({ false, id, AssetPaths::ToUtf8(ResolveAssetPath(path)), {}, mSearch });
-        return id;
+        mLoading->Enqueue({ false, id, resolved, {}, mSearch, bakeNodes, nodes });
+        return publish(id);
     }
-    auto decoded = DecodeModel(AssetPaths::ToUtf8(ResolveAssetPath(path)), *mSearch);
+    auto decoded = DecodeModel(resolved, *mSearch, bakeNodes, nodes);
     std::vector<MaterialID> materials;
     for (const auto& desc : decoded.materials) materials.push_back(CreateTexturedMaterial(desc));
-    for (auto& submesh : decoded.mesh.submeshes) submesh.material = materials.at(submesh.material);
-    return CreateMesh(std::move(decoded.mesh));
+    for (auto& submesh : decoded.mesh.submeshes)
+    {
+        submesh.material = materials.at(submesh.material);
+        submesh.importedMaterial = submesh.material;
+    }
+    return publish(CreateMesh(std::move(decoded.mesh)));
+}
+
+MeshID ResourceManager::LoadBuiltinMesh(const std::string& primitive, uint32_t slices, uint32_t stacks)
+{
+    const std::string key = "builtin:" + primitive + ":" + std::to_string(slices) + ":" + std::to_string(stacks);
+    if (const auto cached = mMeshAssets.find(key); cached != mMeshAssets.end())
+    {
+        return cached->second;
+    }
+    const MaterialID material = CreateMaterial(Material{});
+    const MeshID mesh = primitive == "sphere" ? CreateSphere(material, slices, stacks) :
+        (primitive == "plane" ? CreatePlane(material) : CreateCube(material));
+    mMeshAssets.emplace(key, mesh);
+    return mesh;
 }
 
 MeshID ResourceManager::CreatePrimitive(std::shared_ptr<const MeshGeometry> geometry, MaterialID material)
@@ -1073,7 +1219,10 @@ void ResourceManager::SetMeshMaterial(MeshID meshId, MaterialID materialId)
 
 void ResourceManager::SetSubmeshMaterial(MeshID meshId, uint32_t submeshIndex, MaterialID materialId)
 {
-    GetMaterial(materialId);
+    if (materialId)
+    {
+        GetMaterial(materialId);
+    }
 
     Mesh& mesh = GetMesh(meshId);
     if (mesh.state == ResourceState::Loading)
@@ -1086,7 +1235,12 @@ void ResourceManager::SetSubmeshMaterial(MeshID meshId, uint32_t submeshIndex, M
         throw std::out_of_range("Submesh index out of range");
     }
 
-    mesh.submeshes[submeshIndex].material = materialId;
+    const auto selected = materialId ? materialId : mesh.submeshes[submeshIndex].importedMaterial;
+    if (mesh.submeshes[submeshIndex].material == selected)
+    {
+        return;
+    }
+    mesh.submeshes[submeshIndex].material = selected;
     ++mesh.materialVersion;
 }
 
@@ -1105,7 +1259,8 @@ TextureID ResourceManager::LoadTexture(const std::wstring& filename)
 {
     if (filename.empty())
         throw std::invalid_argument("Texture filename is empty");
-    const std::wstring resolvedFilename = ResolveTexturePath(filename, *mSearch);
+    const std::wstring resolvedFilename = filename.starts_with(L"uid:") || ProjectAssets::IsResource(filename)
+        ? ResolveTextureAsset(WideToUtf8(filename)).wstring() : ResolveTexturePath(filename, *mSearch);
     auto cached = mTextureIDsByFilename.find(resolvedFilename);
     if (cached != mTextureIDsByFilename.end())
     {
@@ -1115,6 +1270,10 @@ TextureID ResourceManager::LoadTexture(const std::wstring& filename)
     Texture tex;
 
     tex.filename = filename;
+    tex.resolvedFilename = resolvedFilename;
+    std::error_code stampError;
+    tex.fileTime = std::filesystem::last_write_time(resolvedFilename, stampError);
+    tex.fileSize = std::filesystem::file_size(resolvedFilename, stampError);
     if (mLoading)
     {
         if (mLoading->stopped) throw std::logic_error("Resource loading has stopped");
@@ -1132,6 +1291,34 @@ TextureID ResourceManager::LoadTexture(const std::wstring& filename)
     else mTextureUploads.push_back(id);
 
     return id;
+}
+
+void ResourceManager::RefreshTextureIfChanged(TextureID id)
+{
+    if (!mLoading || mLoading->stopped)
+    {
+        return;
+    }
+    auto& texture = GetTexture(id);
+    if (texture.resolvedFilename.empty() || texture.state == ResourceState::Loading || texture.state == ResourceState::CpuReady)
+    {
+        return;
+    }
+    std::error_code error;
+    const auto time = std::filesystem::last_write_time(texture.resolvedFilename, error);
+    if (error)
+    {
+        return;
+    }
+    const auto size = std::filesystem::file_size(texture.resolvedFilename, error);
+    if (error || (texture.fileTime == time && texture.fileSize == size))
+    {
+        return;
+    }
+    texture.fileTime = time;
+    texture.fileSize = size;
+    texture.state = ResourceState::Loading;
+    mLoading->Enqueue({true, id, {}, texture.resolvedFilename, {}});
 }
 
 Texture& ResourceManager::GetTexture(TextureID id)

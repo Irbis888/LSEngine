@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "1a2d2a8107ba5f7da94a6daab628cd5c",
+  "data": {
+    "name": "Grille Dense",
+    "parent": "uid:9de78cbf9b0458edaab78c94a5259ec6",
+    "overrides": {
+      "color": [
+        0.35,
+        0.35,
+        0.35
+      ],
+      "uvScale": [
+        2.0,
+        2.0
+      ]
+    }
+  }
+}

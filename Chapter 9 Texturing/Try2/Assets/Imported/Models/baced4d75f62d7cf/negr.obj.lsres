@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "8120e0c57cb25de1ac71db48d2eca5ae",
+  "data": {
+    "name": "negr",
+    "source": "Assets/Imported/Models/baced4d75f62d7cf/negr.obj",
+    "bakeNodes": false
+  }
+}

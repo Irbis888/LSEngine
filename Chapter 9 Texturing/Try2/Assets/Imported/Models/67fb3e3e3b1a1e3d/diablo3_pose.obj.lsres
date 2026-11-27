@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "ca0647f6ccf15159afac76f046b9b684",
+  "data": {
+    "name": "diablo3_pose",
+    "source": "Assets/Imported/Models/67fb3e3e3b1a1e3d/diablo3_pose.obj",
+    "bakeNodes": false
+  }
+}

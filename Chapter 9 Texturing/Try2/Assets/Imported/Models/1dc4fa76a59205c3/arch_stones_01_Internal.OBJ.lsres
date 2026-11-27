@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "fe45d6e3756c5b6d84824d2c0e4fad7a",
+  "data": {
+    "name": "arch_stones_01_Internal",
+    "source": "Assets/Imported/Models/1dc4fa76a59205c3/arch_stones_01_Internal.OBJ",
+    "bakeNodes": false
+  }
+}

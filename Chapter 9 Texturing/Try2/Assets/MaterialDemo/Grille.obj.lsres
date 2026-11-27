@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "a5cb3e25bf4e53aea98cb38e8cd08f50",
+  "data": {
+    "name": "Grille",
+    "source": "Assets/MaterialDemo/Grille.obj",
+    "bakeNodes": false
+  }
+}

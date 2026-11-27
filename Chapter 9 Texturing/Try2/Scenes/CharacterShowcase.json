@@ -32,8 +32,8 @@
             0.75
           ],
           "roughness": 0.75,
-          "albedo": "tile.dds",
-          "normal": "tile_nmap.dds"
+          "albedo": "uid:c2e317f4257156ec86f3243a478072e5",
+          "normal": "uid:9744312354b855f69a8aabb7b8d81141"
         }
       }
     },
@@ -57,8 +57,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/negr.obj",
+        "source": "asset",
+        "path": "uid:8120e0c57cb25de1ac71db48d2eca5ae",
         "material": {
           "name": "PortraitLeftMaterial",
           "color": [
@@ -67,8 +67,8 @@
             1.0
           ],
           "roughness": 0.45,
-          "albedo": "textures/texture.dds",
-          "normal": "textures/texture_nm.dds"
+          "albedo": "uid:38501993b6185fc5a61033bbdff4a363",
+          "normal": "uid:9079dfe5e7df5161b506d866e38fb48a"
         }
       }
     },
@@ -92,8 +92,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/negr.obj",
+        "source": "asset",
+        "path": "uid:8120e0c57cb25de1ac71db48d2eca5ae",
         "material": {
           "name": "PortraitCenterMaterial",
           "color": [
@@ -102,8 +102,8 @@
             1.0
           ],
           "roughness": 0.45,
-          "albedo": "textures/texture.dds",
-          "normal": "textures/texture_nm.dds"
+          "albedo": "uid:38501993b6185fc5a61033bbdff4a363",
+          "normal": "uid:9079dfe5e7df5161b506d866e38fb48a"
         }
       }
     },
@@ -127,8 +127,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/negr.obj",
+        "source": "asset",
+        "path": "uid:8120e0c57cb25de1ac71db48d2eca5ae",
         "material": {
           "name": "PortraitRightMaterial",
           "color": [
@@ -137,8 +137,8 @@
             1.0
           ],
           "roughness": 0.45,
-          "albedo": "textures/texture.dds",
-          "normal": "textures/texture_nm.dds"
+          "albedo": "uid:38501993b6185fc5a61033bbdff4a363",
+          "normal": "uid:9079dfe5e7df5161b506d866e38fb48a"
         }
       }
     },
@@ -162,8 +162,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/diablo3_pose.obj",
+        "source": "asset",
+        "path": "uid:ca0647f6ccf15159afac76f046b9b684",
         "material": {
           "name": "DiabloLeftMaterial",
           "color": [
@@ -172,8 +172,8 @@
             1.0
           ],
           "roughness": 0.4,
-          "albedo": "textures/diablo3_pose_diffuse.dds",
-          "normal": "textures/diablo3_pose_nm.dds"
+          "albedo": "uid:b0e35da84b965d8ca3d318137daa9fc6",
+          "normal": "uid:f210415634845aaabeb4c5b232790451"
         }
       }
     },
@@ -197,8 +197,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/diablo3_pose.obj",
+        "source": "asset",
+        "path": "uid:ca0647f6ccf15159afac76f046b9b684",
         "material": {
           "name": "DiabloCenterMaterial",
           "color": [
@@ -207,8 +207,8 @@
             1.0
           ],
           "roughness": 0.4,
-          "albedo": "textures/diablo3_pose_diffuse.dds",
-          "normal": "textures/diablo3_pose_nm.dds"
+          "albedo": "uid:b0e35da84b965d8ca3d318137daa9fc6",
+          "normal": "uid:f210415634845aaabeb4c5b232790451"
         }
       }
     },
@@ -232,8 +232,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/diablo3_pose.obj",
+        "source": "asset",
+        "path": "uid:ca0647f6ccf15159afac76f046b9b684",
         "material": {
           "name": "DiabloRightMaterial",
           "color": [
@@ -242,8 +242,8 @@
             1.0
           ],
           "roughness": 0.4,
-          "albedo": "textures/diablo3_pose_diffuse.dds",
-          "normal": "textures/diablo3_pose_nm.dds"
+          "albedo": "uid:b0e35da84b965d8ca3d318137daa9fc6",
+          "normal": "uid:f210415634845aaabeb4c5b232790451"
         }
       }
     },

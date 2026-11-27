@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "6487ccfcd4625b87aefb3bf69cdb025e",
+  "data": {
+    "name": "Label9",
+    "source": "Assets/MaterialRenderStatesDemo/Label9.png"
+  }
+}

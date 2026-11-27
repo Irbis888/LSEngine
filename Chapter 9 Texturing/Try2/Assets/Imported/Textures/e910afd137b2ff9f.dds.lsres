@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "711b6f55e2015f7fa29eda88204843ce",
+  "data": {
+    "name": "terrain_diffuse",
+    "source": "Assets/Imported/Textures/e910afd137b2ff9f.dds"
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "e6163968b3b0533e91b7356ee8dcdd52",
+  "data": {
+    "name": "UnconditionalWrite",
+    "color": [
+      0.65,
+      0.025,
+      0.04
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0,
+      "renderState": {
+        "depthTest": false,
+        "depthWrite": true
+      }
+    }
+  }
+}

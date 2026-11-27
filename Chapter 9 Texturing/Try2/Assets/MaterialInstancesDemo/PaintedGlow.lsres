@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "24436765adf3535ba542b8547f6beb7a",
+  "data": {
+    "name": "Painted Glow",
+    "parent": "uid:1425b075210d5f219556ab82fb95c671",
+    "overrides": {
+      "color": [
+        0.05,
+        0.06,
+        0.08
+      ],
+      "emissive": "uid:384dc63a0bfb5286a5f166c69135cc90",
+      "emissiveColor": [
+        0.3,
+        0.85,
+        1.0
+      ],
+      "emissiveIntensity": 1.6,
+      "uvScale": [
+        1.0,
+        1.0
+      ]
+    }
+  }
+}

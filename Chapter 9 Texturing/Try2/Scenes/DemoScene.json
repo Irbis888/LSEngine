@@ -22,8 +22,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/sponza.obj"
+        "source": "asset",
+        "path": "uid:9d9724dcce515453ad74ce4170718ae4"
       }
     },
     {
@@ -46,8 +46,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/negr.obj",
+        "source": "asset",
+        "path": "uid:8120e0c57cb25de1ac71db48d2eca5ae",
         "material": {
           "name": "PortraitMaterial",
           "color": [
@@ -56,8 +56,8 @@
             1.0
           ],
           "roughness": 0.45,
-          "albedo": "textures/texture.dds",
-          "normal": "textures/african_head_nm_tangent.dds"
+          "albedo": "uid:38501993b6185fc5a61033bbdff4a363",
+          "normal": "uid:132acc0e7246566faa238199caeab609"
         }
       },
       "rigidbody": {
@@ -113,8 +113,8 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "../../Common/diablo3_pose.obj",
+        "source": "asset",
+        "path": "uid:ca0647f6ccf15159afac76f046b9b684",
         "material": {
           "name": "DiabloMaterial",
           "color": [
@@ -123,8 +123,8 @@
             1.0
           ],
           "roughness": 0.4,
-          "albedo": "textures/diablo3_pose_diffuse.dds",
-          "normal": "textures/diablo3_pose_nm_tangent.dds"
+          "albedo": "uid:b0e35da84b965d8ca3d318137daa9fc6",
+          "normal": "uid:eff42e27c52f5816afaeb1fabccf038a"
         }
       }
     },
@@ -223,8 +223,8 @@
             1.0
           ],
           "roughness": 0.45,
-          "albedo": "bricks2.dds",
-          "normal": "bricks2_nmap.dds"
+          "albedo": "uid:9de2df36addc56fc8c0c9dfb342ad715",
+          "normal": "uid:89d2017666785a0e9b6c3a67566b9b42"
         }
       },
       "rigidbody": {

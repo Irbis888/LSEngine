@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "b9fd239751a55e0fb2d9d5ddf7e1e64c",
+  "data": {
+    "name": "Head_Texture",
+    "source": "Assets/Imported/Models/619a7e2bf6076651/Textures/Head_Texture.png"
+  }
+}

@@ -1,3 +1,4 @@
+#include "Editor/ThumbnailManager.h"
 #include "ImGuiBridge.h"
 
 #include "ImGuiPlatform.h"
@@ -281,6 +282,8 @@ void ImGuiBridge::RenderOverlay(D3DRenderAdapter* adapter)
 
     const auto& context = *Editor_GetContext();
     adapter->DrawMaterialPreview(context.materialPreviewMesh, context.materialPreviewRotation);
+    adapter->DrawMeshPreview(context.meshPreview);
+    Editor_RenderThumbnails(*Editor_GetContext(), *adapter);
     ImGui::Render();
     ImDrawData* drawData = ImGui::GetDrawData();
     if (!drawData || drawData->TotalVtxCount == 0)

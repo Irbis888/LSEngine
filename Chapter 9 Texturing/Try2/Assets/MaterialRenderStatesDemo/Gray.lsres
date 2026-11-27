@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "3c1ecc3ada805cffa26ab04fdc3a712e",
+  "data": {
+    "name": "Gray",
+    "color": [
+      0.16,
+      0.2,
+      0.26
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0
+    }
+  }
+}

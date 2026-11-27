@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "e93965a65e925cbc93ab97c15fbfb6b6",
+  "data": {
+    "name": "AlphaRed",
+    "color": [
+      0.85,
+      0.025,
+      0.04
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 0.5,
+      "emissiveLightRange": 0,
+      "renderState": {
+        "depthWrite": false,
+        "blendEnabled": true,
+        "sourceColor": "SrcAlpha",
+        "destinationColor": "InvSrcAlpha",
+        "sourceAlpha": "One",
+        "destinationAlpha": "InvSrcAlpha"
+      }
+    }
+  }
+}

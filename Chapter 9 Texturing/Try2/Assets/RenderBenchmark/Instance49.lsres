@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "ffc580b20f63576da9933eed854beb8d",
+  "data": {
+    "name": "Benchmark 49",
+    "parent": "uid:7f5be34648e45cc79a0f0ddbe2bb0695",
+    "overrides": {
+      "color": [
+        0.8855,
+        0.6758,
+        0.4753
+      ],
+      "roughness": 0.4333,
+      "normal": "uid:c709ee34baea5716b56e81c807aa69ae"
+    }
+  }
+}

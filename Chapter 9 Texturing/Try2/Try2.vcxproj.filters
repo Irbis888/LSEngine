@@ -543,4 +543,13 @@
   <ItemGroup>
     <ClInclude Include="$(IMGUI_WORKS)\src\Editor\TextureThumbnails.h"><Filter>Editor</Filter></ClInclude>
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ProjectAssets.h"><Filter>Serializer</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IMGUI_WORKS)\src\Editor\MeshEditor.cpp"><Filter>Editor</Filter></ClCompile>
+    <ClInclude Include="$(IMGUI_WORKS)\src\Editor\MeshEditor.h"><Filter>Editor</Filter></ClInclude>
+    <ClCompile Include="$(IMGUI_WORKS)\src\Editor\ThumbnailManager.cpp"><Filter>Editor</Filter></ClCompile>
+    <ClInclude Include="$(IMGUI_WORKS)\src\Editor\ThumbnailManager.h"><Filter>Editor</Filter></ClInclude>
+  </ItemGroup>
 </Project>

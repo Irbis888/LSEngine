@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "7f5be34648e45cc79a0f0ddbe2bb0695",
+  "data": {
+    "name": "Benchmark base",
+    "color": [
+      1,
+      1,
+      1
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Default.hlsl",
+      "mode": "opaque"
+    }
+  }
+}

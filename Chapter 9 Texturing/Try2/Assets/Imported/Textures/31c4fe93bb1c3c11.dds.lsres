@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "b0e35da84b965d8ca3d318137daa9fc6",
+  "data": {
+    "name": "diablo3_pose_diffuse",
+    "source": "Assets/Imported/Textures/31c4fe93bb1c3c11.dds"
+  }
+}

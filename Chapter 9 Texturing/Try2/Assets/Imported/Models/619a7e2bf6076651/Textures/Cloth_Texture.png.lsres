@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "07dc72b463da5327ab13bb62c3695118",
+  "data": {
+    "name": "Cloth_Texture",
+    "source": "Assets/Imported/Models/619a7e2bf6076651/Textures/Cloth_Texture.png"
+  }
+}

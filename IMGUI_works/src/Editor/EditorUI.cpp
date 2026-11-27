@@ -1,3 +1,4 @@
+#include "MeshEditor.h"
 #include "EditorContext.h"
 #include "EditorLayout.h"
 #include "MaterialEditor.h"
@@ -504,6 +505,8 @@ void Editor_RenderUI(const FrameContext& context)
     if (ctx.showDemo)
         ImGui::ShowDemoWindow(&ctx.showDemo);
 
+    Editor_PumpMeshAssignments(ctx);
     Editor_DrawAssetsAndConsole(ctx);
     Editor_DrawMaterialWindow(ctx);
+    Editor_DrawMeshViewer(ctx);
 }

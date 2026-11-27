@@ -1,0 +1,18 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "49b300162e93511f9796d249ed116b0d",
+  "data": {
+    "name": "Painted Gold",
+    "parent": "uid:1425b075210d5f219556ab82fb95c671",
+    "overrides": {
+      "color": [
+        0.95,
+        0.68,
+        0.22
+      ],
+      "metallic": 1.0,
+      "roughness": 0.45
+    }
+  }
+}

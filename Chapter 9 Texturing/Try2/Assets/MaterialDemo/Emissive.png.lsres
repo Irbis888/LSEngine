@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "384dc63a0bfb5286a5f166c69135cc90",
+  "data": {
+    "name": "Emissive",
+    "source": "Assets/MaterialDemo/Emissive.png"
+  }
+}

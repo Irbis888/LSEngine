@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "f459c246134f5a5fa39f6aba8b9fac91",
+  "data": {
+    "name": "african_head_eye_inner",
+    "source": "Assets/Imported/Models/9b6bab174b458f62/african_head_eye_inner.obj",
+    "bakeNodes": false
+  }
+}

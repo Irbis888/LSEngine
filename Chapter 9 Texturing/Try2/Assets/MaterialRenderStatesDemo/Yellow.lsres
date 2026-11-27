@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "b920985510285f70b4ca4fce7076ef2e",
+  "data": {
+    "name": "Yellow",
+    "color": [
+      0.9,
+      0.7,
+      0.05
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "112825cf930e58c9af1b5e2436fdcf38",
+  "data": {
+    "name": "head",
+    "source": "Assets/Imported/Models/0c5fe76374f01ddc/head.obj",
+    "bakeNodes": false
+  }
+}

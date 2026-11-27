@@ -1,0 +1,969 @@
+{
+  "entities": [
+    {
+      "camera": {
+        "aspectRatio": 1.7648025751113892,
+        "farZ": 5000.0,
+        "fov": 1.0499999523162842,
+        "nearZ": 0.20000000298023224
+      },
+      "tag": "Camera",
+      "transform": {
+        "position": [
+          10.133042335510254,
+          160.51893615722656,
+          -226.2086639404297
+        ],
+        "rotation": [
+          0.10299965739250183,
+          -0.6300008893013,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "directionalLight": {
+        "color": [
+          1.0,
+          0.9599999785423279,
+          0.8799999952316284
+        ],
+        "enabled": true,
+        "intensity": 1.5
+      },
+      "tag": "Sun",
+      "transform": {
+        "position": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "rotation": [
+          0.8730016350746155,
+          -1.1071487665176392,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "tag": "Large Terrain",
+      "terrain": {
+        "chunkCells": 64,
+        "collision": true,
+        "culling": true,
+        "frequency": 0.0020000000949949026,
+        "friction": 0.5,
+        "heightOffset": 0.0,
+        "heightScale": 200.0,
+        "heightmap": "../../Textures/textures/terrain_hm.dds",
+        "hysteresis": 0.15000000596046448,
+        "layerCount": 1,
+        "layers": [
+          {
+            "albedo": "../../Textures/textures/terrain_diffuse.dds",
+            "color": [
+              1.0,
+              1.0,
+              1.0
+            ],
+            "normal": "../../Textures/textures/terrain_nm.dds",
+            "roughness": 0.8999999761581421,
+            "tileSize": 2048.0
+          },
+          {
+            "albedo": "",
+            "color": [
+              0.41999998688697815,
+              0.3100000023841858,
+              0.1599999964237213
+            ],
+            "normal": "",
+            "roughness": 0.949999988079071,
+            "tileSize": 10.0
+          },
+          {
+            "albedo": "",
+            "color": [
+              0.3799999952316284,
+              0.4000000059604645,
+              0.41999998688697815
+            ],
+            "normal": "",
+            "roughness": 0.800000011920929,
+            "tileSize": 16.0
+          },
+          {
+            "albedo": "",
+            "color": [
+              0.8799999952316284,
+              0.8999999761581421,
+              0.9200000166893005
+            ],
+            "normal": "",
+            "roughness": 0.6499999761581421,
+            "tileSize": 20.0
+          }
+        ],
+        "lodCount": 6,
+        "lodDistance": 100.0,
+        "restitution": 0.05000000074505806,
+        "samplesX": 1024,
+        "samplesZ": 1024,
+        "seed": 73,
+        "showBounds": false,
+        "showLod": false,
+        "sizeX": 2048.0,
+        "sizeZ": 2048.0,
+        "skirtDepth": 12.0,
+        "source": "heightmap",
+        "weightmap": "",
+        "wireframe": false
+      },
+      "transform": {
+        "position": [
+          -1024.0,
+          -40.0,
+          -1024.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "aabb"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.18000000715255737,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody0Material",
+          "roughness": 0.5
+        },
+        "primitive": "cube",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody0",
+      "transform": {
+        "position": [
+          -18.0,
+          170.0,
+          -220.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "sphere"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.23000000417232513,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody1Material",
+          "roughness": 0.5
+        },
+        "primitive": "sphere",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody1",
+      "transform": {
+        "position": [
+          -6.0,
+          170.0,
+          -220.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "aabb"
+      },
+      "materialComponent": {
+        "asset": "Assets/Materials/Laser.lsmaterial"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.2800000011920929,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody2Material",
+          "roughness": 0.5
+        },
+        "primitive": "cube",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody2",
+      "transform": {
+        "position": [
+          6.0,
+          162.34716796875,
+          -220.0
+        ],
+        "rotation": [
+          0.0,
+          -0.0,
+          0.0
+        ],
+        "scale": [
+          0.8999999761581421,
+          1.7999999523162842,
+          16.75
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "sphere"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.33000001311302185,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody3Material",
+          "roughness": 0.5
+        },
+        "primitive": "sphere",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody3",
+      "transform": {
+        "position": [
+          18.0,
+          170.0,
+          -220.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "aabb"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.3799999952316284,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody4Material",
+          "roughness": 0.5
+        },
+        "primitive": "cube",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody4",
+      "transform": {
+        "position": [
+          -18.0,
+          180.0,
+          -208.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "sphere"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.4300000071525574,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody5Material",
+          "roughness": 0.5
+        },
+        "primitive": "sphere",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody5",
+      "transform": {
+        "position": [
+          -6.0,
+          180.0,
+          -208.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "aabb"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.47999998927116394,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody6Material",
+          "roughness": 0.5
+        },
+        "primitive": "cube",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody6",
+      "transform": {
+        "position": [
+          6.0,
+          180.0,
+          -208.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "sphere"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.5299999713897705,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody7Material",
+          "roughness": 0.5
+        },
+        "primitive": "sphere",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody7",
+      "transform": {
+        "position": [
+          18.0,
+          180.0,
+          -208.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "aabb"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.5799999833106995,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody8Material",
+          "roughness": 0.5
+        },
+        "primitive": "cube",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody8",
+      "transform": {
+        "position": [
+          -18.0,
+          190.0,
+          -196.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "sphere"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.6299999952316284,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody9Material",
+          "roughness": 0.5
+        },
+        "primitive": "sphere",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody9",
+      "transform": {
+        "position": [
+          -6.0,
+          190.0,
+          -196.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "aabb"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.6800000071525574,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody10Material",
+          "roughness": 0.5
+        },
+        "primitive": "cube",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody10",
+      "transform": {
+        "position": [
+          6.0,
+          190.0,
+          -196.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "collider": {
+        "friction": 0.10000000149011612,
+        "halfExtents": [
+          0.5,
+          0.5,
+          0.5
+        ],
+        "isTrigger": false,
+        "offset": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "radius": 0.5,
+        "restitution": 0.20000000298023224,
+        "type": "sphere"
+      },
+      "mesh": {
+        "material": {
+          "color": [
+            0.8500000238418579,
+            0.7300000190734863,
+            0.10000000149011612
+          ],
+          "name": "TerrainBody11Material",
+          "roughness": 0.5
+        },
+        "primitive": "sphere",
+        "source": "primitive"
+      },
+      "rigidbody": {
+        "acceleration": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "mass": 2.0,
+        "type": "dynamic",
+        "useGravity": true,
+        "velocity": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "tag": "TerrainBody11",
+      "transform": {
+        "position": [
+          18.0,
+          190.0,
+          -196.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          4.0,
+          4.0,
+          4.0
+        ]
+      }
+    },
+    {
+      "mesh": {
+        "material": {
+          "color": [
+            1.0,
+            0.8999999761581421,
+            0.15000000596046448
+          ],
+          "name": "Ten metre scale markerMaterial",
+          "roughness": 0.5
+        },
+        "primitive": "cube",
+        "source": "primitive"
+      },
+      "tag": "Ten metre scale marker",
+      "transform": {
+        "position": [
+          60.0,
+          150.0,
+          -170.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          10.0,
+          1.0
+        ]
+      }
+    }
+  ],
+  "name": "TerrainDemo",
+  "version": 1
+}

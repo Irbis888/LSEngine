@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "5ed66ee715715e1a82b8bc3ebaac1c69",
+  "data": {
+    "name": "Hat_Texture",
+    "source": "Assets/Imported/Models/619a7e2bf6076651/Textures/Hat_Texture.png"
+  }
+}

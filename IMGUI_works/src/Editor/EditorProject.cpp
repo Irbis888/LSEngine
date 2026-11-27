@@ -364,7 +364,7 @@ bool EditorProject::ApplyMaterial(EditorContext& ctx, entt::entity entity, const
     try
     {
         const MaterialID id = ctx.resources->CreateTexturedMaterial(material);
-        ctx.resources->SetMeshMaterial(mesh->meshID, id);
+        mesh->inlineMaterial = id;
         source->mesh.material = material;
         return true;
     }

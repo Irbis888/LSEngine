@@ -5,9 +5,21 @@
     {
       "tag": "Camera",
       "transform": {
-        "position": [0, 2.6, -13],
-        "scale": [1, 1, 1],
-        "rotation": [0, 0, 0]
+        "position": [
+          0,
+          2.6,
+          -13
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "camera": {
         "fov": 1.05,
@@ -19,25 +31,57 @@
     {
       "tag": "Sun",
       "transform": {
-        "position": [1, 5, -3],
-        "scale": [1, 1, 1],
-        "rotation": [0.65, -0.35, 0]
+        "position": [
+          1,
+          5,
+          -3
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          0.65,
+          -0.35,
+          0
+        ]
       },
       "directionalLight": {
         "intensity": 2.6,
-        "color": [1, 0.91, 0.79]
+        "color": [
+          1,
+          0.91,
+          0.79
+        ]
       }
     },
     {
       "tag": "Fill",
       "transform": {
-        "position": [-5, 4, -4],
-        "scale": [1, 1, 1],
-        "rotation": [0, 0, 0]
+        "position": [
+          -5,
+          4,
+          -4
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "pointLight": {
         "intensity": 2.4,
-        "color": [0.55, 0.75, 1],
+        "color": [
+          0.55,
+          0.75,
+          1
+        ],
         "falloffStart": 2,
         "falloffEnd": 20
       }
@@ -45,91 +89,167 @@
     {
       "tag": "1 Base Painted",
       "transform": {
-        "position": [-6, 4, 0],
-        "scale": [2, 2, 2],
-        "rotation": [0, 0, 0]
+        "position": [
+          -6,
+          4,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialInstancesDemo/Painted.lsmaterial"
+        "asset": "uid:1425b075210d5f219556ab82fb95c671"
       }
     },
     {
       "tag": "2 Instance Red",
       "transform": {
-        "position": [-3.6, 4, 0],
-        "scale": [2, 2, 2],
-        "rotation": [0, 0, 0]
+        "position": [
+          -3.6,
+          4,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialInstancesDemo/PaintedRed.lsmaterial"
+        "asset": "uid:b96d8534dfc35fbeb3ff864182241139"
       }
     },
     {
       "tag": "3 Instance of instance Red Glossy",
       "transform": {
-        "position": [-1.2, 4, 0],
-        "scale": [2, 2, 2],
-        "rotation": [0, 0, 0]
+        "position": [
+          -1.2,
+          4,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialInstancesDemo/PaintedRedGlossy.lsmaterial"
+        "asset": "uid:c4109d34da725c2a9a14cc78c6fbb2a5"
       }
     },
     {
       "tag": "4 Instance Gold",
       "transform": {
-        "position": [1.2, 4, 0],
-        "scale": [2, 2, 2],
-        "rotation": [0, 0, 0]
+        "position": [
+          1.2,
+          4,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialInstancesDemo/PaintedGold.lsmaterial"
+        "asset": "uid:49b300162e93511f9796d249ed116b0d"
       }
     },
     {
       "tag": "5 Instance Glow",
       "transform": {
-        "position": [3.6, 4, 0],
-        "scale": [2, 2, 2],
-        "rotation": [0, 0, 0]
+        "position": [
+          3.6,
+          4,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialInstancesDemo/PaintedGlow.lsmaterial"
+        "asset": "uid:24436765adf3535ba542b8547f6beb7a"
       }
     },
     {
       "tag": "6 Broken parent (fallback)",
       "transform": {
-        "position": [6, 4, 0],
-        "scale": [2, 2, 2],
-        "rotation": [0, 0, 0]
+        "position": [
+          6,
+          4,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere",
         "material": {
           "name": "Fallback gray",
-          "color": [0.35, 0.35, 0.38],
+          "color": [
+            0.35,
+            0.35,
+            0.38
+          ],
           "roughness": 0.7
         }
       },
@@ -140,46 +260,86 @@
     {
       "tag": "7 Base Grille",
       "transform": {
-        "position": [-2.6, 1.2, 0],
-        "scale": [2.4, 1.7, 1],
-        "rotation": [0, 0, 0]
+        "position": [
+          -2.6,
+          1.2,
+          0
+        ],
+        "scale": [
+          2.4,
+          1.7,
+          1
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialDemo/Grille.obj"
+        "source": "asset",
+        "path": "uid:a5cb3e25bf4e53aea98cb38e8cd08f50"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialInstancesDemo/Grille.lsmaterial"
+        "asset": "uid:9de78cbf9b0458edaab78c94a5259ec6"
       }
     },
     {
       "tag": "8 Instance Grille Dense",
       "transform": {
-        "position": [2.6, 1.2, 0],
-        "scale": [2.4, 1.7, 1],
-        "rotation": [0, 0, 0]
+        "position": [
+          2.6,
+          1.2,
+          0
+        ],
+        "scale": [
+          2.4,
+          1.7,
+          1
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialDemo/Grille.obj"
+        "source": "asset",
+        "path": "uid:a5cb3e25bf4e53aea98cb38e8cd08f50"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialInstancesDemo/GrilleDense.lsmaterial"
+        "asset": "uid:1a2d2a8107ba5f7da94a6daab628cd5c"
       }
     },
     {
       "tag": "Behind grilles",
       "transform": {
-        "position": [0, 1.2, 3],
-        "scale": [9, 2.2, 1],
-        "rotation": [0, 0, 0]
+        "position": [
+          0,
+          1.2,
+          3
+        ],
+        "scale": [
+          9,
+          2.2,
+          1
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "Behind grilles",
-          "color": [0.48, 0.09, 0.65],
+          "color": [
+            0.48,
+            0.09,
+            0.65
+          ],
           "roughness": 0.45
         }
       }
@@ -187,16 +347,32 @@
     {
       "tag": "Ground",
       "transform": {
-        "position": [0, -0.75, 1],
-        "scale": [22, 1, 18],
-        "rotation": [0, 0, 0]
+        "position": [
+          0,
+          -0.75,
+          1
+        ],
+        "scale": [
+          22,
+          1,
+          18
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "plane",
         "material": {
           "name": "Ground",
-          "color": [0.16, 0.18, 0.21],
+          "color": [
+            0.16,
+            0.18,
+            0.21
+          ],
           "roughness": 0.84
         }
       }

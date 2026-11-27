@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "03cdf87538ce55c2b73de5c7ae92a833",
+  "data": {
+    "name": "Card",
+    "color": [
+      0.018,
+      0.025,
+      0.04
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0
+    }
+  }
+}

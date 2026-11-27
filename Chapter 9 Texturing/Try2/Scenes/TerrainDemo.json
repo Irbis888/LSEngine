@@ -65,18 +65,18 @@
         "friction": 0.5,
         "heightOffset": 0.0,
         "heightScale": 200.0,
-        "heightmap": "../../Textures/textures/terrain_hm.dds",
+        "heightmap": "Assets/Imported/Textures/5fce4191046ba055.dds",
         "hysteresis": 0.15000000596046448,
         "layerCount": 1,
         "layers": [
           {
-            "albedo": "../../Textures/textures/terrain_diffuse.dds",
+            "albedo": "Assets/Imported/Textures/e910afd137b2ff9f.dds",
             "color": [
               1.0,
               1.0,
               1.0
             ],
-            "normal": "../../Textures/textures/terrain_nm.dds",
+            "normal": "Assets/Imported/Textures/7f2d7ca1a24d820f.dds",
             "roughness": 0.8999999761581421,
             "tileSize": 2048.0
           },
@@ -296,7 +296,7 @@
         "type": "aabb"
       },
       "materialComponent": {
-        "asset": "Assets/Materials/Laser.lsmaterial"
+        "asset": "uid:2c55f095ec76571aa7dbdfa3ba7302a0"
       },
       "mesh": {
         "material": {

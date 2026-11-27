@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "4c8595c7677e51fda688835304713ff5",
+  "data": {
+    "name": "eyes",
+    "source": "Assets/Imported/Models/267573d5390f1a6c/eyes.obj",
+    "bakeNodes": false
+  }
+}

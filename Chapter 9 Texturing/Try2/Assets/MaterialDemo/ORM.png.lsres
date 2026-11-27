@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "df28aab8d1e7583db0a5de2395d7d7fa",
+  "data": {
+    "name": "ORM",
+    "source": "Assets/MaterialDemo/ORM.png"
+  }
+}

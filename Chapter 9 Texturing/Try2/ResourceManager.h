@@ -3,6 +3,7 @@
 #include <optional>
 #include "Commons.h"
 #include "ImageData.h"
+#include "ProjectAssets.h"
 #include "MaterialRenderState.h"
 #include <deque>
 #include <filesystem>
@@ -62,6 +63,8 @@ struct Mesh
         uint32_t indexOffset;
         uint32_t indexCount;
         MaterialID material;
+        MaterialID importedMaterial = 0;
+        std::string name;
     };
 
     std::vector<Submesh> submeshes;
@@ -180,6 +183,9 @@ struct Texture
     std::string name;
     std::wstring filename;
     ImageData imageData;
+    std::wstring resolvedFilename;
+    std::filesystem::file_time_type fileTime{};
+    uintmax_t fileSize = 0;
     ResourceState state = ResourceState::CpuReady;
     std::string error;
 };
@@ -238,7 +244,22 @@ public:
     TextureID PeekTextureUpload();
     void FinishTextureUpload(TextureID id, const std::string& error = {});
 
-    MeshID LoadMesh(const std::string& path);
+    MeshID LoadMesh(const std::string& path, bool shared = false, bool bakeNodes = false,
+        const std::string& variant = {}, const std::vector<std::string>& nodes = {});
+    MeshID LoadStaticMesh(const std::string& reference);
+    MeshID LoadBuiltinMesh(const std::string& primitive, uint32_t slices, uint32_t stacks);
+    std::string ReadMeshSource(const std::string& reference) const;
+    std::vector<std::string> ReadMeshDefaults(const std::string& reference) const;
+    void SaveMeshDefaults(const std::string& reference, const std::vector<std::string>& slots);
+    void RefreshAssetIndex();
+    std::string RegisterAssetSource(const std::filesystem::path& source, std::string_view type);
+    std::filesystem::path ResolveTextureAsset(const std::string& reference) const;
+    const ProjectAssets& GetAssetIndex() const
+    {
+        return mProjectAssets;
+    }
+    std::filesystem::path ResolveProjectAsset(const std::string& reference, std::string_view type = {}) const;
+    std::string PersistentAssetReference(const std::string& reference, std::string_view type) const;
     MeshID CreateMesh(Mesh mesh);
     MeshID CreatePlane(MaterialID material);
     MeshID CreateCube(MaterialID material);
@@ -289,6 +310,7 @@ public:
 
     TextureID LoadTexture(const std::wstring& filename);
     Texture& GetTexture(TextureID id);
+    void RefreshTextureIfChanged(TextureID id);
 
     void PrintAllMeshes() const;
     void PrintAllMaterials() const;
@@ -311,6 +333,8 @@ private:
     std::deque<TextureID> mTextureUploads;
     std::unordered_map<MeshID, MaterialID> mMeshMaterialOverrides;
     std::unordered_map<MeshID, std::unordered_map<uint32_t, MaterialID>> mSubmeshMaterialOverrides;
+    mutable ProjectAssets mProjectAssets;
+    std::unordered_map<std::string, MeshID> mMeshAssets;
     std::unordered_map<MeshID, Mesh> mMeshes;
     struct BuiltMaterial
     {

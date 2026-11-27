@@ -182,6 +182,7 @@ size_t D3DRenderAdapter::SurfacePipelineHash::operator()(const SurfacePipelineKe
     combine(key.program.maskedVariant);
     combine(key.mode);
     combine(key.twoSided);
+    combine(key.wireframe);
     const auto& state = key.renderState;
     combine(state.depthTest);
     combine(state.depthWrite);
@@ -208,6 +209,12 @@ D3DRenderAdapter::SurfacePipelineKey D3DRenderAdapter::MakeSurfaceKey(const Mate
     key.program.file = std::filesystem::path(base.program.file).lexically_normal().generic_wstring();
     key.program.editorVariant = true;
     key.program.maskedVariant = true;
+    if (mPreviewMode == MeshPreviewMode::Unlit)
+    {
+        key.program = SurfaceProgram{};
+        key.program.file = L"Shaders/Unlit.hlsl";
+    }
+    key.wireframe = mPreviewMode == MeshPreviewMode::Wireframe;
     key.mode = base.mode;
     key.twoSided = base.twoSided;
     key.renderState = base.renderState;
@@ -284,6 +291,7 @@ ComPtr<ID3D12PipelineState> D3DRenderAdapter::BuildSurfacePipeline(const Surface
     description.VS = {vertex->GetBufferPointer(), vertex->GetBufferSize()};
     description.PS = {pixel->GetBufferPointer(), pixel->GetBufferSize()};
     description.RasterizerState = CD3DX12_RASTERIZER_DESC(D3D12_DEFAULT);
+    description.RasterizerState.FillMode = key.wireframe ? D3D12_FILL_MODE_WIREFRAME : D3D12_FILL_MODE_SOLID;
     description.RasterizerState.CullMode = key.twoSided ? D3D12_CULL_MODE_NONE : D3D12_CULL_MODE_BACK;
     description.BlendState = CD3DX12_BLEND_DESC(D3D12_DEFAULT);
     description.DepthStencilState = CD3DX12_DEPTH_STENCIL_DESC(D3D12_DEFAULT);

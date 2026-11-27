@@ -1,4 +1,7 @@
+#include <Engine.h>
+#include <ScriptSystem.h>
 #include "EditorContext.h"
+#include "MeshEditor.h"
 
 #include <imgui.h>
 #include <Commons.h>
@@ -79,6 +82,13 @@ static void DrawHierarchyPanel(EditorContext& ctx)
     const bool canCreatePrimitive = Editor_CanEditComponents() && ctx.resources;
     if (!canCreatePrimitive)
         ImGui::BeginDisabled();
+    if (ImGui::Button("+ Create Entity"))
+    {
+        const auto entity = ctx.registry->create();
+        ctx.registry->emplace<TagComponent>(entity, TagComponent{"Entity"});
+        ctx.registry->emplace<TransformComponent>(entity, TransformComponent{{0, 0, 0}, {0, 0, 0}, {1, 1, 1}});
+        Editor_SelectEntity(ctx, entity);
+    }
     if (ImGui::Button("+ Create Primitive..."))
         ctx.showPrimitiveCreator = true;
     ImGui::SetItemTooltip("Create a plane, cube, or sphere mesh.");
@@ -93,6 +103,7 @@ static void DrawHierarchyPanel(EditorContext& ctx)
 
     ImGui::Separator();
 
+    entt::entity pendingDelete = entt::null;
     for (auto entity : entities)
     {
         const bool selected = ctx.selected == entity;
@@ -103,9 +114,36 @@ static void DrawHierarchyPanel(EditorContext& ctx)
         {
             Editor_SelectEntity(ctx, entity);
         }
+        if (Editor_CanEditComponents() && ImGui::BeginDragDropTarget())
+        {
+            if (const auto* payload = ImGui::AcceptDragDropPayload("LS_STATIC_MESH"))
+            {
+                Editor_RequestMeshAssignment(ctx, entity, static_cast<const char*>(payload->Data));
+                Editor_SelectEntity(ctx, entity);
+            }
+            ImGui::EndDragDropTarget();
+        }
+        if (ImGui::BeginPopupContextItem("Entity actions"))
+        {
+            if (Editor_CanEditComponents() && ImGui::MenuItem("Delete Entity"))
+            {
+                pendingDelete = entity;
+            }
+            ImGui::EndPopup();
+        }
         ImGui::PopID();
     }
 
+    if (Editor_CanEditComponents() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+        !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+    {
+        pendingDelete = ctx.selected;
+    }
+    if (pendingDelete != entt::null && ctx.registry->valid(pendingDelete))
+    {
+        ctx.engine->GetScripts().DestroyEntity(pendingDelete);
+        Editor_SelectEntity(ctx, ctx.selected == pendingDelete ? entt::null : ctx.selected);
+    }
     ImGui::End();
 }
 

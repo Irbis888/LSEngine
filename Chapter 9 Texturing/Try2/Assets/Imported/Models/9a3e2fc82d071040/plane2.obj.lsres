@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "d910a382e7115a80b52a9e1ff9a3c087",
+  "data": {
+    "name": "plane2",
+    "source": "Assets/Imported/Models/9a3e2fc82d071040/plane2.obj",
+    "bakeNodes": false
+  }
+}

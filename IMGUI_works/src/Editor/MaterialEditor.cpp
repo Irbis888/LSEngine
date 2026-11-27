@@ -1,5 +1,6 @@
 #include "MaterialEditor.h"
 #include "TextureThumbnails.h"
+#include "ThumbnailManager.h"
 #include "EditorContext.h"
 #include "EditorProject.h"
 #include <AssetPaths.h>
@@ -13,8 +14,8 @@
 
 namespace
 {
-    constexpr const wchar_t* MaterialFilter = L"LS Material (*.lsmaterial)";
-    constexpr const wchar_t* MaterialPattern = L"*.lsmaterial";
+    constexpr const wchar_t* MaterialFilter = L"LS Material (*.lsres, *.lsmaterial)";
+    constexpr const wchar_t* MaterialPattern = L"*.lsres;*.lsmaterial";
 
     struct MaterialDocument
     {
@@ -41,16 +42,23 @@ namespace
             return {};
         }
         std::error_code error;
-        const auto time = std::filesystem::last_write_time(AssetPaths::Resolve(context.engine->GetAssetRoot(), path), error);
-        return error ? std::filesystem::file_time_type{} : time;
+        try
+        {
+            const auto time = std::filesystem::last_write_time(context.resources->ResolveProjectAsset(path, "Material"), error);
+            return error ? std::filesystem::file_time_type{} : time;
+        }
+        catch (const std::exception&)
+        {
+            return {};
+        }
     }
 
     std::string MaterialPath(EditorContext& context, const std::filesystem::path& file)
     {
         const auto& root = context.engine->GetAssetRoot();
-        if (_wcsicmp(file.extension().c_str(), L".lsmaterial") != 0 || !AssetPaths::IsInside(root, file))
+        if ((!ProjectAssets::IsResource(file) && _wcsicmp(file.extension().c_str(), L".lsmaterial") != 0) || !AssetPaths::IsInside(root, file))
         {
-            throw std::runtime_error("Choose a .lsmaterial file inside the project.");
+            throw std::runtime_error("Choose a Material resource inside the project.");
         }
         return AssetPaths::MakeProjectRelative(root, AssetPaths::ToUtf8(file));
     }
@@ -64,7 +72,7 @@ namespace
             const auto diskTime = DiskTime(context, path);
             if (!path.empty())
             {
-                next = SceneSerializer::ReadMaterialAsset(AssetPaths::Resolve(context.engine->GetAssetRoot(), path));
+                next = SceneSerializer::ReadMaterialAsset(context.resources->ResolveProjectAsset(path, "Material"));
             }
             document.diskTime = diskTime;
             if (!next.surface && !next.IsInstance())
@@ -92,8 +100,8 @@ namespace
             {
                 const auto directory = context.engine->GetAssetRoot() / L"Assets" / L"Materials";
                 std::filesystem::create_directories(directory);
-                const auto file = EditorProject::PickSaveFile(L"Save material", directory, L"Material.lsmaterial",
-                    MaterialFilter, MaterialPattern, L"lsmaterial");
+                const auto file = EditorProject::PickSaveFile(L"Save material", directory, L"Material.lsres",
+                    MaterialFilter, L"*.lsres", L"lsres");
                 if (file.empty())
                 {
                     return;
@@ -102,7 +110,7 @@ namespace
             }
             context.resources->SaveMaterialAsset(path, document.description);
             document.diskTime = DiskTime(context, path);
-            document.path = std::move(path);
+            document.path = context.resources->PersistentAssetReference(path, "Material");
             document.message = "Saved " + document.path;
             document.dirty = false;
             context.statusMessage = document.message;
@@ -118,7 +126,7 @@ namespace
         try
         {
             const MaterialID material = context.resources->LoadMaterialAsset(path);
-            context.registry->emplace_or_replace<MaterialComponent>(entity, MaterialComponent{path, material, {}});
+            context.registry->emplace_or_replace<MaterialComponent>(entity, MaterialComponent{context.resources->PersistentAssetReference(path, "Material"), material, {}});
             context.statusMessage = "Assigned " + path;
         }
         catch (const std::exception& error)
@@ -170,7 +178,9 @@ namespace
             {
                 try
                 {
-                    path = AssetPaths::FromUtf8(EditorProject::ImportTexture(context, file)).wstring();
+                    const auto copied = EditorProject::ImportTexture(context, file);
+                    const auto source = context.resources->ResolveAssetPath(copied);
+                    path = AssetPaths::FromUtf8(context.resources->RegisterAssetSource(source, "Texture")).wstring();
                     changed = true;
                 }
                 catch (const std::exception& error)
@@ -336,7 +346,7 @@ namespace
             {
                 try
                 {
-                    const std::string parent = MaterialPath(context, file);
+                    const std::string parent = context.resources->PersistentAssetReference(MaterialPath(context, file), "Material");
                     if (!document.path.empty() && _stricmp(parent.c_str(), document.path.c_str()) == 0)
                     {
                         throw std::runtime_error("A material cannot inherit from itself.");
@@ -769,7 +779,28 @@ void Editor_DrawMaterialComponent(EditorContext& context, entt::entity entity)
         {
             return;
         }
-        ImGui::TextWrapped("%s", material->assetPath.c_str());
+        if (!material->assetPath.empty())
+        {
+            if (material->material)
+            {
+                ImGui::TextUnformatted(context.resources->GetMaterial(material->material).name.c_str());
+            }
+            try
+            {
+                const auto file = context.resources->ResolveProjectAsset(material->assetPath, "Material");
+                ImGui::TextWrapped("%s", AssetPaths::MakeProjectRelative(context.engine->GetAssetRoot(),
+                    AssetPaths::ToUtf8(file)).c_str());
+            }
+            catch (const std::exception&)
+            {
+                ImGui::TextWrapped("%s", material->assetPath.c_str());
+            }
+            Editor_DrawAssetThumbnail(context, material->assetPath, "Material");
+        }
+        else
+        {
+            ImGui::TextDisabled("No material override");
+        }
         if (material->material != 0)
         {
             const MaterialID parent = context.resources->GetMaterialParent(material->material);
@@ -782,10 +813,12 @@ void Editor_DrawMaterialComponent(EditorContext& context, entt::entity entity)
         {
             ImGui::TextWrapped("%s", material->error.c_str());
         }
+        ImGui::BeginDisabled(material->assetPath.empty());
         if (ImGui::Button("Edit material"))
         {
             Editor_OpenMaterial(context, material->assetPath);
         }
+        ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Button("Remove material component"))
         {

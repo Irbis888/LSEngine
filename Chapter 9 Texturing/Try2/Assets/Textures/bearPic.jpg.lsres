@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "f221d1559c2e5ff389fd1b89b39f64d5",
+  "data": {
+    "name": "bearPic",
+    "source": "Assets/Textures/bearPic.jpg"
+  }
+}

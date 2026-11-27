@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "a8e4b420eebb5d8c814bc7827b9664f6",
+  "data": {
+    "name": "Greater",
+    "color": [
+      0.025,
+      0.8,
+      0.18
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0,
+      "renderState": {
+        "depthCompare": "Greater"
+      }
+    }
+  }
+}

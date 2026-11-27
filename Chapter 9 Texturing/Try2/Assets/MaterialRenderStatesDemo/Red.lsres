@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "96a8e90342255837988205a03c41e8d0",
+  "data": {
+    "name": "Red",
+    "color": [
+      0.65,
+      0.025,
+      0.04
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0
+    }
+  }
+}

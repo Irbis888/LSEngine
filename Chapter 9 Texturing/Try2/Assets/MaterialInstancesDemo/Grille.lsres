@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "9de78cbf9b0458edaab78c94a5259ec6",
+  "data": {
+    "name": "Grille",
+    "albedo": "uid:3413693ef10f5934abf37500debc8620",
+    "color": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "roughness": 0.65,
+    "surface": {
+      "mode": "masked",
+      "twoSided": true,
+      "alphaCutoff": 0.5,
+      "emissiveLightRange": 0
+    }
+  }
+}

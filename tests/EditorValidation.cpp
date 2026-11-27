@@ -6,8 +6,11 @@
 #include <Editor/EditorContext.h>
 #include <Editor/EditorLayout.h>
 #include <Editor/MaterialEditor.h>
+#include <Editor/MeshEditor.h>
+#include <Editor/ThumbnailManager.h>
 #include <Editor/TextureThumbnails.h>
 #include <SceneSerializer.h>
+#include <ScriptSystem.h>
 #include <Editor/EditorPlayWindow.h>
 #include <imgui_internal.h>
 #include <d3d12sdklayers.h>
@@ -99,6 +102,130 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
     }
     if (preview)
     {
+        wchar_t viewerResource[4096]{};
+        if (GetEnvironmentVariableW(L"LSENGINE_TEST_MESH_VIEWER", viewerResource, 4096) && !engine.IsStandalone())
+        {
+            const std::string resource = AssetPaths::ToUtf8(viewerResource);
+            if (frames == 0)
+            {
+                Editor_OpenMesh(context, resource);
+            }
+            if (ImGui::Begin("Mesh thumbnail verification"))
+            {
+                Editor_DrawAssetThumbnail(context, resource, "StaticMesh");
+            }
+            ImGui::End();
+            if (frames > 30 && context.meshPreview.mesh)
+            {
+                context.meshPreview.yaw = 0.35f;
+                context.meshPreview.zoom = 0.9f;
+                context.meshPreview.mode = frames < 70 ? MeshPreviewMode::Wireframe :
+                    (frames < 110 ? MeshPreviewMode::Unlit : MeshPreviewMode::Lit);
+            }
+            wchar_t assignmentTest[2]{};
+            if (GetEnvironmentVariableW(L"LSENGINE_TEST_ASSET_OPERATIONS", assignmentTest, 2))
+            {
+                auto& resources = engine.GetResources();
+                if (frames == 20)
+                {
+                    expected = registry.create();
+                    registry.emplace<TagComponent>(expected, TagComponent{"Mesh assignment fixture"});
+                    registry.emplace<TransformComponent>(expected, TransformComponent{{0, 0, 0}, {0, 0, 0}, {1, 1, 1}});
+                    registry.emplace<ColliderComponent>(expected);
+                    Editor_RequestMeshAssignment(context, expected, "builtin:cube");
+                }
+                else if (frames == 23)
+                {
+                    Check(registry.get<MeshSourceComponent>(expected).mesh.primitive == "cube", "Cube assignment failed");
+                    Editor_RequestMeshAssignment(context, expected, resource);
+                }
+                else if (frames == 60)
+                {
+                    Check(registry.get<MeshComponent>(expected).meshID == resources.LoadStaticMesh(resource),
+                        "Imported assignment failed");
+                    Check(registry.all_of<ColliderComponent>(expected), "Mesh assignment changed the collider");
+                    const auto file = engine.GetAssetRoot() / "Scenes/AssignmentSnapshot.json";
+                    SceneSerializer::Save(engine.GetWorld(), AssetPaths::ToUtf8(file), engine.GetAssetRoot());
+                    const auto saved = SceneSerializer::Read(AssetPaths::ToUtf8(file));
+                    const auto entity = std::find_if(saved.entities.begin(), saved.entities.end(), [](const auto& description)
+                    {
+                        return description.tag == "Mesh assignment fixture";
+                    });
+                    Check(entity != saved.entities.end() && entity->mesh && entity->mesh->path == resource && entity->collider,
+                        "Assignment lost its portable reference or related component");
+                    Editor_RequestMeshAssignment(context, expected, resource);
+                    Editor_RequestMeshAssignment(context, expected, "builtin:cube");
+                }
+                else if (frames == 63)
+                {
+                    Check(registry.get<MeshSourceComponent>(expected).mesh.primitive == "cube", "Older selection replaced the last assignment");
+                    Editor_RequestMeshAssignment(context, expected, resource);
+                    engine.GetScripts().DestroyEntity(expected);
+                    Editor_SelectEntity(context, entt::null);
+                }
+                else if (frames == 66)
+                {
+                    Check(!registry.valid(expected), "An entity scheduled for a mesh assignment was not removed");
+                    const auto file = engine.GetAssetRoot() / "Scenes/AfterDelete.json";
+                    SceneSerializer::Save(engine.GetWorld(), AssetPaths::ToUtf8(file), engine.GetAssetRoot());
+                    const auto saved = SceneSerializer::Read(AssetPaths::ToUtf8(file));
+                    Check(std::none_of(saved.entities.begin(), saved.entities.end(), [](const auto& description)
+                    {
+                        return description.tag == "Mesh assignment fixture";
+                    }), "Deleted entity survived scene serialization");
+                    std::cout << "MESH_ASSIGNMENT_PASS cube -> imported -> cube, portable save, deletion" << std::endl;
+                }
+                else if (frames == 125)
+                {
+                    const auto mesh = resources.LoadStaticMesh(resource);
+                    const auto previous = resources.ReadMeshDefaults(resource);
+                    const auto count = resources.GetMesh(mesh).submeshes.size();
+                    const auto path = engine.GetAssetRoot() / "Assets/Trial.lsres";
+                    MaterialDesc description;
+                    description.name = "Slot trial";
+                    description.color = {1, 0, 0};
+                    resources.SaveMaterialAsset(AssetPaths::ToUtf8(path), description);
+                    const auto material = resources.PersistentAssetReference(AssetPaths::ToUtf8(path), "Material");
+                    const auto original = resources.GetMesh(mesh).submeshes.front().material;
+                    context.meshPreview.materials.assign(count, 0);
+                    context.meshPreview.materials.front() = resources.LoadMaterialAsset(material);
+                    Check(resources.GetMesh(mesh).submeshes.front().material == original, "Trial changed the shared default material");
+                    auto slots = previous;
+                    slots.resize(count);
+                    slots.front() = material;
+                    resources.SaveMeshDefaults(resource, slots);
+                    Check(resources.LoadStaticMesh(resource) == mesh && resources.ReadMeshDefaults(resource) == slots &&
+                        resources.GetMesh(mesh).submeshes.front().material == context.meshPreview.materials.front(),
+                        "Saved slot was not applied to the cached mesh");
+                    slots = previous;
+                    slots.resize(count);
+                    resources.SaveMeshDefaults(resource, slots);
+                    Check(resources.GetMesh(mesh).submeshes.front().material == original, "Restored slot did not recover the original material");
+                    std::cout << "MESH_SLOT_PASS local trial, save defaults, restore" << std::endl;
+                }
+            }
+            if (frames == 149)
+            {
+                const MeshID mesh = engine.GetResources().LoadStaticMesh(resource);
+                Check(context.meshPreview.mesh == mesh && renderer.mMeshPreview != nullptr,
+                    "Viewer did not render the same geometry as the resource cache");
+                Check(renderer.mGeometries.contains(mesh), "Viewer did not use an uploaded mesh");
+                size_t entities = 0;
+                for (const auto entity : registry.view<MeshComponent>())
+                {
+                    if (registry.get<MeshComponent>(entity).meshID == mesh)
+                    {
+                        ++entities;
+                    }
+                }
+                const size_t uploaded = renderer.mGeometries.count(mesh);
+                std::cout << "MESH_VIEWER_PASS entities=" << entities << " gpu_meshes=" << uploaded << std::endl;
+                const auto cached = std::count_if(renderer.mThumbnailSlots.begin(), renderer.mThumbnailSlots.end(),
+                    [](const auto& slot) { return slot.texture != nullptr; });
+                Check(cached > 0, "Mesh thumbnail did not reach GPU residency");
+                std::cout << "MESH_THUMBNAIL_PASS resident=" << cached << std::endl;
+            }
+        }
         wchar_t thumbnailDirectory[32768]{};
         if (GetEnvironmentVariableW(L"LSENGINE_TEST_THUMBNAILS", thumbnailDirectory, 32768))
         {
@@ -488,7 +615,12 @@ void EditorValidation::CheckMaterials(Engine& engine, D3DRenderAdapter& renderer
         {
             return;
         }
-        Check(context.selected == Find(registry, "Behind grille"), "Mask hole blocked the entity behind the grille");
+        if (context.selected != Find(registry, "Behind grille"))
+        {
+            const auto* selected = registry.try_get<TagComponent>(context.selected);
+            std::cerr << "Mask hole selected " << (selected ? selected->tag : "nothing") << std::endl;
+            Check(false, "Mask hole blocked the entity behind the grille");
+        }
         // The grid bars are at texels 3..6 of each 16 texel tile.
         pick(glm::vec3(4.8f * (36.5f / 64 - 0.5f), 2, 0));
         stage = 32;
@@ -833,7 +965,7 @@ void EditorValidation::CheckRenderStates(Engine& engine, D3DRenderAdapter& rende
             state.alphaOperation = static_cast<BlendOperation>(index);
             append(state);
         }
-        expectedPipelines = renderer.GetSurfaceCacheStats().created;
+        expectedPipelines = 0;
         renderStateIndex = 0;
         frames = 0;
         stage = 11;
@@ -844,8 +976,12 @@ void EditorValidation::CheckRenderStates(Engine& engine, D3DRenderAdapter& rende
     }
     if (stage == 11)
     {
-        Check(renderer.GetSurfaceCacheStats().created == expectedPipelines,
-            "Changing one state field did not create exactly one PSO, or returning to a cached state created another");
+        // The inspector can render unrelated asset thumbnails while the probe is running.
+        const auto probePath = (output / "Unlit.hlsl").lexically_normal().generic_wstring();
+        const auto probePipelines = std::count_if(renderer.mSurfacePipelines.begin(), renderer.mSurfacePipelines.end(),
+            [&](const auto& pipeline) { return pipeline.first.program.file == probePath; });
+        Check(probePipelines == expectedPipelines,
+            "Changing one state field did not create exactly one probe PSO, or revisiting one created another");
         Check(renderer.GetSurfaceDiagnostic().empty(), "Render-state combination failed D3D12 pipeline validation");
         const auto& state = renderStates[renderStateIndex % renderStates.size()];
         MaterialDesc description = originalMaterial;

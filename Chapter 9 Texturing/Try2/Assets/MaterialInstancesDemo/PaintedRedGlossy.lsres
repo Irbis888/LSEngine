@@ -1,0 +1,14 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "c4109d34da725c2a9a14cc78c6fbb2a5",
+  "data": {
+    "name": "Painted Red Glossy",
+    "overrides": {
+      "albedo": "uid:f221d1559c2e5ff389fd1b89b39f64d5",
+      "normal": "",
+      "roughness": 0.11999999731779099
+    },
+    "parent": "uid:b96d8534dfc35fbeb3ff864182241139"
+  }
+}

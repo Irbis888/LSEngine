@@ -218,9 +218,9 @@
             0.12
           ],
           "roughness": 0.85,
-          "normal": "Assets/MaterialDemo/Normal.png",
+          "normal": "uid:c709ee34baea5716b56e81c807aa69ae",
           "surface": {
-            "orm": "Assets/MaterialDemo/ORM.png",
+            "orm": "uid:df28aab8d1e7583db0a5de2395d7d7fa",
             "aoStrength": 0.85,
             "normalStrength": 0.9,
             "uvScale": [
@@ -268,7 +268,7 @@
               1
             ],
             "emissiveIntensity": 1.8,
-            "emissive": "Assets/MaterialDemo/Emissive.png"
+            "emissive": "uid:384dc63a0bfb5286a5f166c69135cc90"
           }
         }
       }
@@ -362,11 +362,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialDemo/Grille.obj",
+        "source": "asset",
+        "path": "uid:a5cb3e25bf4e53aea98cb38e8cd08f50",
         "material": {
           "name": "Two-sided grille",
-          "albedo": "Assets/MaterialDemo/Grille.png",
+          "albedo": "uid:3413693ef10f5934abf37500debc8620",
           "color": [
             1,
             1,

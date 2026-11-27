@@ -1,0 +1,27 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "bf857ea0bd745365bede4f6cec11cc06",
+  "data": {
+    "name": "Label1",
+    "color": [
+      1,
+      1,
+      1
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "masked",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0,
+      "renderState": {
+        "depthWrite": false,
+        "depthTest": false
+      },
+      "alphaCutoff": 0.15
+    },
+    "albedo": "uid:e5aa8cbc922052cdbf6f44fef3fd0355"
+  }
+}

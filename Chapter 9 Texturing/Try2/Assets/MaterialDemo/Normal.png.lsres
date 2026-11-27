@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "c709ee34baea5716b56e81c807aa69ae",
+  "data": {
+    "name": "Normal",
+    "source": "Assets/MaterialDemo/Normal.png"
+  }
+}

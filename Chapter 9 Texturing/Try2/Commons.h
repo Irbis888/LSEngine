@@ -83,7 +83,9 @@ struct TagComponent
 };
 struct MeshComponent
 {
-	MeshID meshID;
+    MeshID meshID = 0;
+    MaterialID inlineMaterial = 0;
+    std::string error;
 };
 struct MaterialComponent
 {
@@ -185,6 +187,24 @@ struct ViewportPickResult
     entt::entity entity = entt::null;
 };
 
+enum class MeshPreviewMode
+{
+    Lit,
+    Unlit,
+    Wireframe
+};
+
+struct MeshPreview
+{
+    MeshID mesh = 0;
+    float yaw = 0;
+    float pitch = 0.16f;
+    float zoom = 1;
+    MeshPreviewMode mode = MeshPreviewMode::Lit;
+    std::vector<MaterialID> materials;
+    int isolatedSubmesh = -1;
+};
+
 class IRenderAdapter
 {
 public:
@@ -237,6 +257,12 @@ public:
         return 0;
     }
     virtual void DrawMaterialPreview(MeshID mesh, float rotation) {}
+    virtual uint64_t MeshPreviewTexture()
+    {
+        return 0;
+    }
+    virtual void DrawMeshPreview(const MeshPreview& preview) {}
+    virtual void QueueMeshUpload(MeshID mesh) {}
     virtual void DrawSubmesh(MeshID meshId, uint32_t submeshIndex) = 0;
     virtual void DrawSubmeshWithMaterial(MeshID meshId, uint32_t submeshIndex, MaterialID material)
     {

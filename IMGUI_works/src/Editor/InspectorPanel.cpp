@@ -1,3 +1,4 @@
+#include "MeshEditor.h"
 #include "EditorContext.h"
 
 #include <imgui.h>
@@ -195,6 +196,62 @@ static void DrawSpotLightEditor(SpotLightComponent& light)
     ImGui::DragFloat("Spot Power", &light.spotPower, 1.0f, 1.0f, 128.0f);
 }
 
+namespace
+{
+    template<class Component>
+    void OfferComponent(entt::registry& registry, entt::entity entity, ImGuiTextFilter& filter, const char* name)
+    {
+        if (!filter.PassFilter(name))
+        {
+            return;
+        }
+        if (ImGui::MenuItem(name, nullptr, false, !registry.all_of<Component>(entity)))
+        {
+            registry.emplace<Component>(entity);
+            if constexpr (std::is_same_v<Component, TransformComponent>)
+            {
+                registry.get<TransformComponent>(entity) = {{0, 0, 0}, {0, 0, 0}, {1, 1, 1}};
+            }
+            else if constexpr (std::is_same_v<Component, CameraComponent>)
+            {
+                auto& camera = registry.get<CameraComponent>(entity);
+                camera.fov = 1.0f;
+                camera.nearZ = 0.1f;
+                camera.farZ = 1000.0f;
+                camera.aspectRatio = 1.6f;
+            }
+        }
+    }
+
+    void DrawAddComponent(EditorContext& context, entt::entity entity)
+    {
+        if (ImGui::Button("Add Component"))
+        {
+            ImGui::OpenPopup("Components");
+        }
+        if (ImGui::BeginPopup("Components"))
+        {
+            static ImGuiTextFilter filter;
+            filter.Draw("Search");
+            auto& registry = *context.registry;
+            OfferComponent<TagComponent>(registry, entity, filter, "Tag");
+            OfferComponent<TransformComponent>(registry, entity, filter, "Transform");
+            OfferComponent<MeshComponent>(registry, entity, filter, "Mesh");
+            OfferComponent<MaterialComponent>(registry, entity, filter, "Material");
+            OfferComponent<RenderOrderComponent>(registry, entity, filter, "Render Order");
+            OfferComponent<CameraComponent>(registry, entity, filter, "Camera");
+            OfferComponent<DirectionalLightComponent>(registry, entity, filter, "Directional Light");
+            OfferComponent<PointLightComponent>(registry, entity, filter, "Point Light");
+            OfferComponent<SpotLightComponent>(registry, entity, filter, "Spot Light");
+            OfferComponent<RigidbodyComponent>(registry, entity, filter, "Rigidbody");
+            OfferComponent<ColliderComponent>(registry, entity, filter, "Collider");
+            OfferComponent<TerrainComponent>(registry, entity, filter, "Terrain");
+            OfferComponent<ScriptComponent>(registry, entity, filter, "Lua Script");
+            ImGui::EndPopup();
+        }
+    }
+}
+
 static void DrawInspectorPanel(EditorContext& ctx)
 {
     if (!ImGui::Begin("Inspector###Inspector", &ctx.showInspector))
@@ -214,6 +271,7 @@ static void DrawInspectorPanel(EditorContext& ctx)
         ImGui::BeginDisabled();
 
     const auto entity = ctx.selected;
+    DrawAddComponent(ctx, entity);
 
     if (ctx.registry->all_of<TagComponent>(entity))
     {
@@ -247,9 +305,7 @@ static void DrawInspectorPanel(EditorContext& ctx)
     {
         if (ImGui::CollapsingHeader("Mesh", ImGuiTreeNodeFlags_DefaultOpen))
         {
-            auto& mesh = ctx.registry->get<MeshComponent>(entity);
-            int id = (int)mesh.meshID;
-            ImGui::InputInt("Mesh ID", &id, 0, 0, ImGuiInputTextFlags_ReadOnly);
+            Editor_DrawMeshComponent(ctx, entity);
             const auto* order = ctx.registry->try_get<RenderOrderComponent>(entity);
             int layer = order ? order->layer : 0;
             if (ImGui::InputInt("Render order", &layer))
@@ -258,11 +314,28 @@ static void DrawInspectorPanel(EditorContext& ctx)
             }
             ImGui::SetItemTooltip("Lower layers draw first within the opaque or blended queue. Keep 0 for normal sorting; blended objects sort back to front within each layer.");
         }
-        Editor_DrawMaterialComponent(ctx, entity);
+
         if (!ctx.registry->all_of<MaterialComponent>(entity))
         {
             DrawMaterialEditor(ctx, entity);
         }
+    }
+
+    if (ctx.registry->any_of<MeshComponent, MaterialComponent>(entity))
+    {
+        Editor_DrawMaterialComponent(ctx, entity);
+    }
+    if (auto* order = ctx.registry->try_get<RenderOrderComponent>(entity);
+        order && !ctx.registry->all_of<MeshComponent>(entity))
+    {
+        ImGui::InputInt("Render order", &order->layer);
+    }
+    if (auto* camera = ctx.registry->try_get<CameraComponent>(entity);
+        camera && ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        ImGui::DragFloat("Field of view (radians)", &camera->fov, 0.01f, 0.1f, 2.9f);
+        ImGui::DragFloat("Near plane", &camera->nearZ, 0.01f, 0.001f, std::max(0.001f, camera->farZ - 0.001f));
+        ImGui::DragFloat("Far plane", &camera->farZ, 1.0f, camera->nearZ + 0.001f, 100000.0f);
     }
 
     if (ctx.registry->all_of<DirectionalLightComponent>(entity))

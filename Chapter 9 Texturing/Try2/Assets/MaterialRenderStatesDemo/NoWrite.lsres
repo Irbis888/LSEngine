@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "581e60d2cdaa5896b75bf183daca8398",
+  "data": {
+    "name": "NoWrite",
+    "color": [
+      0.95,
+      0.24,
+      0.025
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0,
+      "renderState": {
+        "depthWrite": false
+      }
+    }
+  }
+}

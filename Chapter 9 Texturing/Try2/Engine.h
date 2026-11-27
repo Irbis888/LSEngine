@@ -83,6 +83,10 @@ public:
 	ResourceManager& GetResources() { return mResourceManager; }
     PhysicsSystem& GetPhysics(); // Available after Init, before Shutdown.
     ScriptSystem& GetScripts();
+    JobSystem& GetJobs()
+    {
+        return mJobs;
+    }
     TerrainSystem& GetTerrain();
     bool BeginPlay(std::string& outError);
     void EndPlay();

@@ -410,4 +410,13 @@
   <ItemGroup>
     <ClInclude Include="$(IMGUI_WORKS)\src\Editor\TextureThumbnails.h"></ClInclude>
   </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="ProjectAssets.h"></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="$(IMGUI_WORKS)\src\Editor\MeshEditor.cpp"></ClCompile>
+    <ClInclude Include="$(IMGUI_WORKS)\src\Editor\MeshEditor.h"></ClInclude>
+    <ClCompile Include="$(IMGUI_WORKS)\src\Editor\ThumbnailManager.cpp"></ClCompile>
+    <ClInclude Include="$(IMGUI_WORKS)\src\Editor\ThumbnailManager.h"></ClInclude>
+  </ItemGroup>
 </Project>

@@ -1,6 +1,8 @@
 #include "SceneSerializer.h"
 #include "AssetPaths.h"
 #include <cmath>
+#include <objbase.h>
+#include <span>
 
 #include <fstream>
 #include <filesystem>
@@ -388,7 +390,7 @@ namespace
         if (value.contains("id")) mesh.existing = value.at("id").get<MeshID>();
         if (mesh.existing && !value.contains("source")) return mesh;
         mesh.source = value.value("source", "primitive");
-        if (mesh.source == "model")
+        if (mesh.source == "model" || mesh.source == "asset")
         {
             mesh.path = value.at("path").get<std::string>();
             if (value.contains("material")) mesh.material = ReadMaterial(value.at("material"), entityName + "Material");
@@ -396,18 +398,30 @@ namespace
         else if (mesh.source == "primitive")
         {
             mesh.primitive = value.value("primitive", "cube");
+            mesh.slices = value.value("slices", 32u);
+            mesh.stacks = value.value("stacks", 16u);
+            if (mesh.slices < 3 || mesh.slices > 256 || mesh.stacks < 2 || mesh.stacks > 256)
+            {
+                throw std::runtime_error("Sphere detail is outside supported bounds");
+            }
             if (mesh.primitive != "plane" && mesh.primitive != "cube" && mesh.primitive != "sphere")
                 throw std::runtime_error("Unknown primitive type: " + mesh.primitive);
-            mesh.material = ReadMaterial(value.value("material", json::object()), entityName + "Material");
+            if (value.contains("material"))
+            {
+                mesh.material = ReadMaterial(value.at("material"), entityName + "Material");
+            }
         }
-        else throw std::runtime_error("Unknown mesh source: " + mesh.source);
+        else if (mesh.source != "none")
+        {
+            throw std::runtime_error("Unknown mesh source: " + mesh.source);
+        }
         return mesh;
     }
 
     // Files inside the project are written relative to it, so the project folder can move.
     std::string ProjectPath(const std::filesystem::path& root, const std::string& path)
     {
-        return AssetPaths::MakeProjectRelative(root, path);
+        return path.starts_with("uid:") ? path : AssetPaths::MakeProjectRelative(root, path);
     }
 
     json MaterialToJson(const MaterialDesc& material, const std::filesystem::path& root)
@@ -466,8 +480,19 @@ namespace
     json MeshToJson(const SceneSerializer::MeshDescription& mesh, const std::filesystem::path& root)
     {
         json value{ { "source", mesh.source } };
-        if (mesh.source == "model") value["path"] = ProjectPath(root, mesh.path);
-        else value["primitive"] = mesh.primitive;
+        if (mesh.source == "model" || mesh.source == "asset")
+        {
+            value["path"] = ProjectPath(root, mesh.path);
+        }
+        else if (mesh.source == "primitive")
+        {
+            value["primitive"] = mesh.primitive;
+            if (mesh.primitive == "sphere")
+            {
+                value["slices"] = mesh.slices;
+                value["stacks"] = mesh.stacks;
+            }
+        }
         if (mesh.material) value["material"] = MaterialToJson(*mesh.material, root);
         return value;
     }
@@ -486,16 +511,29 @@ namespace
 
     MeshID CreateMesh(ResourceManager& resources, const SceneSerializer::MeshDescription& mesh)
     {
-        if (mesh.existing) return *mesh.existing;
+        if (mesh.existing)
+        {
+            return *mesh.existing;
+        }
+        if (mesh.source == "none")
+        {
+            return 0;
+        }
+        if (mesh.source == "asset")
+        {
+            return resources.LoadStaticMesh(mesh.path);
+        }
         if (mesh.source == "model")
         {
-            const MeshID id = resources.LoadMesh(mesh.path);
-            if (mesh.material) resources.SetMeshMaterial(id, resources.CreateTexturedMaterial(*mesh.material));
-            return id;
+            return resources.LoadMesh(mesh.path, true);
+        }
+        if (!mesh.material)
+        {
+            return resources.LoadBuiltinMesh(mesh.primitive, mesh.slices, mesh.stacks);
         }
         const MaterialID material = resources.CreateTexturedMaterial(*mesh.material);
         if (mesh.primitive == "plane") return resources.CreatePlane(material);
-        if (mesh.primitive == "sphere") return resources.CreateSphere(material);
+        if (mesh.primitive == "sphere") return resources.CreateSphere(material, mesh.slices, mesh.stacks);
         return resources.CreateCube(material);
     }
 
@@ -759,6 +797,7 @@ namespace
         }
         if (value.contains("materialComponent"))
         {
+            entity.hasMaterialComponent = true;
             entity.materialAsset = value.at("materialComponent").at("asset").get<std::string>();
         }
         if (value.contains("mesh")) entity.mesh = ReadMesh(value.at("mesh"), entity.tag);
@@ -825,19 +864,29 @@ size_t SceneSerializer::Save(const World& world, const std::string& path, const 
         if (const auto* mesh = world.registry.try_get<MeshComponent>(entity))
         {
             const auto* source = world.registry.try_get<MeshSourceComponent>(entity);
-            if (!source) ++runtimeOnlyMeshes;
+            if (mesh->meshID && !source)
+            {
+                ++runtimeOnlyMeshes;
+            }
             // Session ids mean nothing in another process: portable files omit such meshes.
-            if (source || !portableOnly)
+            if (source || !mesh->meshID || !portableOnly)
             {
                 json value = source ? MeshToJson(source->mesh, root) : json::object();
-                if (!source || keepRuntimeMeshIds) value["id"] = mesh->meshID;
+                if (!source && !mesh->meshID)
+                {
+                    value["source"] = "none";
+                }
+                else if (mesh->meshID && (!source || keepRuntimeMeshIds))
+                {
+                    value["id"] = mesh->meshID;
+                }
                 serializedEntity["mesh"] = std::move(value);
             }
         }
 
         if (const auto* material = world.registry.try_get<MaterialComponent>(entity))
         {
-            serializedEntity["materialComponent"] = {{"asset", ProjectPath(root, material->assetPath)}};
+            serializedEntity["materialComponent"] = {{"asset", material->assetPath.empty() ? std::string() : ProjectPath(root, material->assetPath)}};
         }
 
         if (const auto* camera = world.registry.try_get<CameraComponent>(entity))
@@ -949,7 +998,20 @@ void SceneSerializer::Instantiate(entt::registry& registry, entt::entity entity,
     }
     if (description.mesh)
     {
-        registry.emplace<MeshComponent>(entity, MeshComponent{ CreateMesh(resources, *description.mesh) });
+        MeshComponent component{};
+        try
+        {
+            component.meshID = CreateMesh(resources, *description.mesh);
+            if (description.mesh->source != "primitive" && description.mesh->material)
+            {
+                component.inlineMaterial = resources.CreateTexturedMaterial(*description.mesh->material);
+            }
+        }
+        catch (const std::exception& error)
+        {
+            component.error = error.what();
+        }
+        registry.emplace<MeshComponent>(entity, std::move(component));
         if (!description.mesh->source.empty())
         {
             auto source = *description.mesh;
@@ -957,13 +1019,16 @@ void SceneSerializer::Instantiate(entt::registry& registry, entt::entity entity,
             registry.emplace<MeshSourceComponent>(entity, MeshSourceComponent{ std::move(source) });
         }
     }
-    if (!description.materialAsset.empty())
+    if (description.hasMaterialComponent || !description.materialAsset.empty())
     {
         MaterialComponent component;
         component.assetPath = description.materialAsset;
         try
         {
-            component.material = resources.LoadMaterialAsset(component.assetPath);
+            if (!component.assetPath.empty())
+            {
+                component.material = resources.LoadMaterialAsset(component.assetPath);
+            }
         }
         catch (const std::exception& error)
         {
@@ -996,10 +1061,25 @@ void SceneSerializer::Load(World& world, ResourceManager& resources, const std::
     for (const auto& entity : data.entities) CreateEntity(world, resources, entity);
 }
 
+MeshID SceneSerializer::RequestMesh(ResourceManager& resources, const MeshDescription& mesh)
+{
+    return CreateMesh(resources, mesh);
+}
+
 MaterialDesc SceneSerializer::ReadMaterialAsset(const std::filesystem::path& file)
 {
     try
     {
+        if (ProjectAssets::IsResource(file))
+        {
+            const auto asset = ProjectAssets::Inspect(file);
+            if (asset.type != "Material")
+            {
+                throw std::runtime_error("Expected Material, found " + asset.type);
+            }
+            std::ifstream stream(file, std::ios::binary);
+            return ReadMaterial(json::parse(stream).at("data"), asset.name);
+        }
         std::ifstream stream(file, std::ios::binary);
         if (!stream)
         {
@@ -1060,7 +1140,7 @@ namespace
 
 MaterialID ResourceManager::LoadMaterialAsset(const std::string& path)
 {
-    const auto file = AssetPaths::Resolve(mSearch->root, path);
+    const auto file = ResolveProjectAsset(path, "Material");
     // The chain is checked before the cache: a file that is being saved is never reused stale.
     MaterialLoadChainEntry chainEntry(mMaterialLoadChain, file);
     const auto key = file.native();
@@ -1099,8 +1179,15 @@ void ResourceManager::RecordMaterialStamp(const std::filesystem::path& file)
 
 std::string ResourceManager::GetMaterialAssetError(const std::string& path) const
 {
-    const auto stamp = mMaterialStamps.find(AssetPaths::Resolve(mSearch->root, path).native());
-    return stamp == mMaterialStamps.end() ? std::string() : stamp->second.error;
+    try
+    {
+        const auto stamp = mMaterialStamps.find(ResolveProjectAsset(path, "Material").native());
+        return stamp == mMaterialStamps.end() ? std::string() : stamp->second.error;
+    }
+    catch (const std::exception& error)
+    {
+        return error.what();
+    }
 }
 
 ResourceManager::MaterialReloadResult ResourceManager::ReloadChangedMaterialAssets()
@@ -1157,8 +1244,14 @@ ResourceManager::MaterialReloadResult ResourceManager::ReloadChangedMaterialAsse
 void ResourceManager::SaveMaterialAsset(const std::string& path, const MaterialDesc& description)
 try
 {
-    const auto file = AssetPaths::Resolve(mSearch->root, path);
-    const auto document = json{{"version", 1}, {"material", MaterialToJson(description, mSearch->root)}};
+    const auto file = path.starts_with("uid:") ? ResolveProjectAsset(path, "Material") : AssetPaths::Resolve(mSearch->root, path);
+    const auto data = MaterialToJson(description, mSearch->root);
+    const bool resource = ProjectAssets::IsResource(file);
+    const auto uid = resource && std::filesystem::exists(file)
+        ? PersistentAssetReference(path, "Material").substr(4) : (resource ? ProjectAssets::NewUID() : std::string());
+    const auto document = resource
+        ? json{{"version", 2}, {"type", "Material"}, {"uid", uid}, {"data", data}}
+        : json{{"version", 1}, {"material", data}};
     const auto text = document.dump(2);
     // Resolving the parents before writing rejects missing parents and cycles through this file.
     std::optional<BuiltMaterial> replacement;
@@ -1192,6 +1285,10 @@ try
         std::filesystem::remove(temporary, ignored);
         throw;
     }
+    if (resource && !mSearch->root.empty())
+    {
+        RefreshAssetIndex();
+    }
     if (cached != mMaterialAssets.end())
     {
         // Every entity using this file and every instance inheriting from it see the change.
@@ -1203,4 +1300,310 @@ try
 catch (const std::exception& error)
 {
     throw std::runtime_error(path + ": " + error.what());
+}
+
+namespace
+{
+    json ReadResource(const std::filesystem::path& file)
+    {
+        std::ifstream stream(file, std::ios::binary);
+        if (!stream)
+        {
+            throw std::runtime_error(AssetPaths::ToUtf8(file) + ": resource file is missing");
+        }
+        try
+        {
+            auto document = json::parse(stream);
+            if (document.at("version") != 2)
+            {
+                throw std::runtime_error("unsupported resource version");
+            }
+            const auto type = document.at("type").get<std::string>();
+            if (type != "StaticMesh" && type != "Material" && type != "Texture")
+            {
+                throw std::runtime_error("unsupported resource type " + type);
+            }
+            const auto uid = document.at("uid").get<std::string>();
+            if (uid.size() != 32 || uid.find_first_not_of("0123456789abcdef") != std::string::npos ||
+                !document.at("data").is_object())
+            {
+                throw std::runtime_error("invalid UID or resource data");
+            }
+            return document;
+        }
+        catch (const std::exception& error)
+        {
+            throw std::runtime_error(AssetPaths::ToUtf8(file) + ": " + error.what());
+        }
+    }
+
+    void WriteResource(const std::filesystem::path& file, const json& document)
+    {
+        auto temporary = file;
+        temporary += L".tmp-" + std::to_wstring(GetCurrentProcessId());
+        try
+        {
+            std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
+            stream.exceptions(std::ios::badbit | std::ios::failbit);
+            stream << document.dump(2) << '\n';
+            stream.close();
+            if (!MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+            {
+                throw std::system_error(GetLastError(), std::system_category(), "Cannot save resource");
+            }
+        }
+        catch (...)
+        {
+            std::error_code error;
+            std::filesystem::remove(temporary, error);
+            throw;
+        }
+    }
+}
+
+bool ProjectAssets::IsResource(const std::filesystem::path& file)
+{
+    return _wcsicmp(file.extension().c_str(), L".lsres") == 0;
+}
+
+ProjectAsset ProjectAssets::Inspect(const std::filesystem::path& file)
+{
+    const auto document = ReadResource(file);
+    return {file, document.at("uid"), document.at("type"),
+        document.at("data").value("name", AssetPaths::ToUtf8(file.stem())),
+        document.at("data").value("source", std::string())};
+}
+
+std::string ProjectAssets::NewUID()
+{
+    GUID value{};
+    if (FAILED(CoCreateGuid(&value)))
+    {
+        throw std::runtime_error("Cannot generate resource UID");
+    }
+    constexpr char digits[] = "0123456789abcdef";
+    std::string uid;
+    for (const auto byte : std::span(reinterpret_cast<const unsigned char*>(&value), sizeof(value)))
+    {
+        uid += digits[byte >> 4];
+        uid += digits[byte & 15];
+    }
+    return uid;
+}
+
+void ProjectAssets::Scan(const std::filesystem::path& root)
+{
+    mEntries.clear();
+    mByUID.clear();
+    mDuplicates.clear();
+    if (root.empty())
+    {
+        return;
+    }
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator iterator(root, std::filesystem::directory_options::skip_permission_denied, error), end;
+        iterator != end && !error; iterator.increment(error))
+    {
+        const auto& entry = *iterator;
+        if (entry.is_directory(error))
+        {
+            const auto name = entry.path().filename().wstring();
+            if (name.starts_with(L".") || name == L"x64" || name == L"Temp" || name == L"Debug" || name == L"Release")
+            {
+                iterator.disable_recursion_pending();
+            }
+            continue;
+        }
+        if (!IsResource(entry.path()))
+        {
+            continue;
+        }
+        try
+        {
+            auto asset = Inspect(entry.path());
+            if (!mByUID.emplace(asset.uid, mEntries.size()).second)
+            {
+                mDuplicates.insert(asset.uid);
+                std::cerr << "Duplicate resource UID " << asset.uid << ": " << AssetPaths::ToUtf8(asset.file) << '\n';
+            }
+            mEntries.push_back(std::move(asset));
+        }
+        catch (const std::exception& assetError)
+        {
+            std::cerr << assetError.what() << '\n';
+        }
+    }
+}
+
+std::filesystem::path ProjectAssets::Resolve(const std::filesystem::path& root,
+    const std::string& reference, std::string_view expectedType) const
+{
+    std::filesystem::path file;
+    if (reference.starts_with("uid:"))
+    {
+        const auto uid = reference.substr(4);
+        const auto found = mByUID.find(uid);
+        if (mDuplicates.contains(uid) || found == mByUID.end())
+        {
+            throw std::runtime_error(reference + (mDuplicates.contains(uid) ? ": duplicate UID" : ": resource missing"));
+        }
+        const auto& entry = mEntries[found->second];
+        if (!expectedType.empty() && entry.type != expectedType)
+        {
+            throw std::runtime_error(reference + ": expected " + std::string(expectedType) + ", found " + entry.type);
+        }
+        return entry.file;
+    }
+    else
+    {
+        file = AssetPaths::Resolve(root, reference);
+    }
+    if (IsResource(file))
+    {
+        const auto asset = Inspect(file);
+        if (mDuplicates.contains(asset.uid))
+        {
+            throw std::runtime_error(AssetPaths::ToUtf8(file) + ": duplicate UID " + asset.uid);
+        }
+        if (!expectedType.empty() && asset.type != expectedType)
+        {
+            throw std::runtime_error(AssetPaths::ToUtf8(file) + ": expected " + std::string(expectedType) + ", found " + asset.type);
+        }
+    }
+    else if (expectedType == "StaticMesh" || (expectedType == "Material" && _wcsicmp(file.extension().c_str(), L".lsmaterial") != 0))
+    {
+        throw std::runtime_error(AssetPaths::ToUtf8(file) + ": incompatible resource type");
+    }
+    return file;
+}
+
+std::string ResourceManager::RegisterAssetSource(const std::filesystem::path& source, std::string_view type)
+{
+    if ((type != "Texture" && type != "StaticMesh") || !std::filesystem::is_regular_file(source) ||
+        !AssetPaths::IsInside(mSearch->root, source))
+    {
+        throw std::runtime_error("Choose a source file inside the project");
+    }
+    const std::string projectPath = AssetPaths::MakeProjectRelative(mSearch->root, AssetPaths::ToUtf8(source));
+    for (const auto& entry : mProjectAssets.Entries())
+    {
+        if (entry.type == type && entry.source == projectPath)
+        {
+            return "uid:" + entry.uid;
+        }
+    }
+    auto file = source;
+    file += L".lsres";
+    if (std::filesystem::exists(file))
+    {
+        const auto entry = ProjectAssets::Inspect(file);
+        if (entry.type != type)
+        {
+            throw std::runtime_error("Resource descriptor already exists with a different type");
+        }
+        RefreshAssetIndex();
+        return "uid:" + entry.uid;
+    }
+    const auto uid = ProjectAssets::NewUID();
+    json data{
+        {"name", AssetPaths::ToUtf8(source.stem())},
+        {"source", projectPath}
+    };
+    if (type == "StaticMesh")
+    {
+        data["bakeNodes"] = true;
+    }
+    WriteResource(file, json{{"version", 2}, {"type", type}, {"uid", uid}, {"data", data}});
+    RefreshAssetIndex();
+    return "uid:" + uid;
+}
+
+void ResourceManager::RefreshAssetIndex()
+{
+    mProjectAssets.Scan(mSearch->root);
+}
+
+std::filesystem::path ResourceManager::ResolveProjectAsset(const std::string& reference, std::string_view type) const
+{
+    const auto file = mProjectAssets.Resolve(mSearch->root, reference, type);
+    if (reference.starts_with("uid:") && !std::filesystem::is_regular_file(file))
+    {
+        mProjectAssets.Scan(mSearch->root);
+        return mProjectAssets.Resolve(mSearch->root, reference, type);
+    }
+    return file;
+}
+
+std::string ResourceManager::PersistentAssetReference(const std::string& reference, std::string_view type) const
+{
+    const auto file = ResolveProjectAsset(reference, type);
+    if (ProjectAssets::IsResource(file))
+    {
+        return "uid:" + ProjectAssets::Inspect(file).uid;
+    }
+    return ProjectPath(mSearch->root, AssetPaths::ToUtf8(file));
+}
+
+std::filesystem::path ResourceManager::ResolveTextureAsset(const std::string& reference) const
+{
+    const auto file = ResolveProjectAsset(reference, "Texture");
+    return ResolveAssetPath(ReadResource(file).at("data").at("source").get<std::string>());
+}
+
+MeshID ResourceManager::LoadStaticMesh(const std::string& reference)
+{
+    const auto file = ResolveProjectAsset(reference, "StaticMesh");
+    const auto document = ReadResource(file);
+    const auto& data = document.at("data");
+    const auto source = data.at("source").get<std::string>();
+    const auto slots = data.value("slots", std::vector<std::string>{});
+    std::vector<MaterialID> materials;
+    materials.reserve(slots.size());
+    for (const auto& slot : slots)
+    {
+        materials.push_back(slot.empty() ? 0 : LoadMaterialAsset(slot));
+    }
+    const auto nodes = data.value("nodes", std::vector<std::string>{});
+    const std::string variant = document.at("uid").get<std::string>() + data.value("nodes", json::array()).dump();
+    const MeshID mesh = LoadMesh(source, true, data.value("bakeNodes", true), variant, nodes);
+    for (uint32_t index = 0; index < materials.size(); ++index)
+    {
+        SetSubmeshMaterial(mesh, index, materials[index]);
+    }
+    return mesh;
+}
+
+std::string ResourceManager::ReadMeshSource(const std::string& reference) const
+{
+    return ReadResource(ResolveProjectAsset(reference, "StaticMesh")).at("data").at("source").get<std::string>();
+}
+
+std::vector<std::string> ResourceManager::ReadMeshDefaults(const std::string& reference) const
+{
+    const auto file = ResolveProjectAsset(reference, "StaticMesh");
+    return ReadResource(file).at("data").value("slots", std::vector<std::string>{});
+}
+
+void ResourceManager::SaveMeshDefaults(const std::string& reference, const std::vector<std::string>& slots)
+{
+    const auto file = ResolveProjectAsset(reference, "StaticMesh");
+    auto document = ReadResource(file);
+    auto& data = document.at("data");
+    const MeshID mesh = LoadStaticMesh(reference);
+    const auto& geometry = GetMesh(mesh);
+    if (geometry.submeshes.size() != slots.size())
+    {
+        throw std::runtime_error("Slot count does not match the loaded mesh");
+    }
+    std::vector<MaterialID> materials;
+    for (const auto& slot : slots)
+    {
+        materials.push_back(slot.empty() ? 0 : LoadMaterialAsset(slot));
+    }
+    data["slots"] = slots;
+    WriteResource(file, document);
+    for (uint32_t index = 0; index < materials.size(); ++index)
+    {
+        SetSubmeshMaterial(mesh, index, materials[index]);
+    }
 }

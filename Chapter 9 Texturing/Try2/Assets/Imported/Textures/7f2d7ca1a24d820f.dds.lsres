@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "f65d9ebf0bca54eab19dfb2a5f0698d9",
+  "data": {
+    "name": "terrain_nm",
+    "source": "Assets/Imported/Textures/7f2d7ca1a24d820f.dds"
+  }
+}

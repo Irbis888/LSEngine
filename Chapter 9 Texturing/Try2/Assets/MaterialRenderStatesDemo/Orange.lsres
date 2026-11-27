@@ -1,0 +1,21 @@
+{
+  "version": 2,
+  "type": "Material",
+  "uid": "b584e0b5ec835e06a7dfce0bc70bdfd4",
+  "data": {
+    "name": "Orange",
+    "color": [
+      0.95,
+      0.24,
+      0.025
+    ],
+    "roughness": 0.5,
+    "surface": {
+      "shader": "Shaders/Unlit.hlsl",
+      "mode": "opaque",
+      "twoSided": true,
+      "alpha": 1,
+      "emissiveLightRange": 0
+    }
+  }
+}

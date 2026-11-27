@@ -139,7 +139,12 @@ private:
         for (auto entity : registry.view<TransformComponent, MeshComponent>())
         {
             const auto& transform = registry.get<TransformComponent>(entity);
-            const MeshID meshID = registry.get<MeshComponent>(entity).meshID;
+            const auto& meshComponent = registry.get<MeshComponent>(entity);
+            const MeshID meshID = meshComponent.meshID;
+            if (!meshID)
+            {
+                continue;
+            }
             const auto& mesh = mResources.GetMesh(meshID);
             const auto* overrideMaterial = registry.try_get<MaterialComponent>(entity);
             const auto* order = registry.try_get<RenderOrderComponent>(entity);
@@ -147,7 +152,8 @@ private:
             for (uint32_t index = 0; index < mesh.submeshes.size(); ++index)
             {
                 const MaterialID materialID = overrideMaterial && overrideMaterial->material
-                    ? overrideMaterial->material : mesh.submeshes[index].material;
+                    ? overrideMaterial->material : (meshComponent.inlineMaterial
+                        ? meshComponent.inlineMaterial : mesh.submeshes[index].material);
                 const auto& material = mResources.GetMaterial(materialID);
                 const bool blended = material.base && material.base->renderState.blendEnabled;
                 mSubmissions.push_back({entity, &transform, meshID, index, materialID,
@@ -187,7 +193,12 @@ private:
         size_t count = 0;
         for (auto entity : registry.view<TransformComponent, MeshComponent>())
         {
-            const auto& mesh = mResources.GetMesh(registry.get<MeshComponent>(entity).meshID);
+            const auto& meshComponent = registry.get<MeshComponent>(entity);
+            if (!meshComponent.meshID)
+            {
+                continue;
+            }
+            const auto& mesh = mResources.GetMesh(meshComponent.meshID);
             if ((mesh.state != ResourceState::Ready && !mesh.isPrimitive) || mesh.submeshes.empty())
             {
                 continue;
@@ -216,6 +227,10 @@ private:
             if (const auto* component = registry.try_get<MaterialComponent>(entity); component && component->material)
             {
                 consider(component->material);
+            }
+            else if (meshComponent.inlineMaterial)
+            {
+                consider(meshComponent.inlineMaterial);
             }
             else
             {

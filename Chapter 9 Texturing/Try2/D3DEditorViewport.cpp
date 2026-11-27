@@ -1,6 +1,7 @@
 #include "D3DRenderAdapter.h"
 #include <algorithm>
 #include <cstring>
+#include <cmath>
 
 void D3DRenderAdapter::CollectEditorTargets()
 {
@@ -254,13 +255,43 @@ void D3DRenderAdapter::DrawMaterialPreview(MeshID mesh, float rotation)
         return;
     }
 
-    GpuRegion previewRegion(*this, "Material editor preview");
+    MeshPreview preview;
+    preview.mesh = mesh;
+    preview.yaw = rotation;
+    RenderPreview(*mMaterialPreview, 1, preview, true);
+}
+
+uint64_t D3DRenderAdapter::MeshPreviewTexture()
+{
+    if (!mMeshPreview)
+    {
+        mMeshPreview = CreateEditorTarget(512, 512, 997, false);
+    }
+    return GetGPUDescriptorHandle(mMeshPreview->srvIndex).ptr;
+}
+
+void D3DRenderAdapter::DrawMeshPreview(const MeshPreview& preview)
+{
+    if (preview.mesh && mMeshPreview)
+    {
+        RenderPreview(*mMeshPreview, 2, preview, false);
+    }
+}
+
+void D3DRenderAdapter::RenderPreview(EditorTarget& target, UINT passIndex, const MeshPreview& preview, bool materialSphere)
+{
+    const auto* gpuMesh = GetMeshGPU(preview.mesh);
+    if (!gpuMesh)
+    {
+        return;
+    }
+    GpuRegion previewRegion(*this, "Asset preview");
     const bool editorScene = mEditorScene;
     const PassConstants sceneConstants = mMainPassCB;
     mEditorScene = false;
-    mPassConstantIndex = 1;
-
-    auto& target = *mMaterialPreview;
+    mPassConstantIndex = passIndex;
+    mActivePreviewTarget = &target;
+    mPreviewMode = preview.mode;
     auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(target.color.Get(),
         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
     mCommandList->ResourceBarrier(1, &barrier);
@@ -280,16 +311,60 @@ void D3DRenderAdapter::DrawMaterialPreview(MeshID mesh, float rotation)
     camera.fov = 0.65f;
     camera.nearZ = 0.1f;
     camera.farZ = 25;
-    SetCamera(camera, TransformComponent{{0, 0, -4}, {0, 0, 0}, {1, 1, 1}});
+    const auto& mesh = mResourceManager->GetMesh(preview.mesh);
+    glm::vec3 center(0);
+    float radius = 1;
+    if (!materialSphere)
+    {
+        const auto& vertices = mesh.GetVertices();
+        if (!vertices.empty())
+        {
+            glm::vec3 minimum = vertices.front().Position;
+            glm::vec3 maximum = minimum;
+            for (const auto& vertex : vertices)
+            {
+                minimum = glm::min(minimum, vertex.Position);
+                maximum = glm::max(maximum, vertex.Position);
+            }
+            center = minimum + (maximum - minimum) * 0.5f;
+            radius = std::max(glm::length(maximum - minimum) * 0.5f, 0.0001f);
+        }
+    }
+    const float distance = materialSphere ? 4.0f : radius * 3.7f * preview.zoom;
+    const glm::vec3 rotation = materialSphere ? glm::vec3(0) : glm::vec3(preview.pitch, preview.yaw, 0);
+    const glm::vec3 direction(std::cos(rotation.x) * std::sin(rotation.y), -std::sin(rotation.x),
+        std::cos(rotation.x) * std::cos(rotation.y));
+    camera.nearZ = std::max(radius * 0.001f, distance - radius * 1.25f);
+    camera.farZ = distance + radius * 3;
+    SetCamera(camera, TransformComponent{center - direction * distance, rotation, {1, 1, 1}});
 
     SceneLightData lighting;
     lighting.ambient = {0.25f, 0.27f, 0.32f, 1.0f};
     lighting.directionalLights.push_back({{2.4f, 2.25f, 2.05f}, glm::normalize(glm::vec3(0.5f, -0.65f, 0.75f))});
-    lighting.pointLights.push_back({{1.1f, 1.45f, 2.3f}, {2, 1.4f, -2}, 1, 9});
+    lighting.pointLights.push_back({{1.1f, 1.45f, 2.3f}, center + radius * glm::vec3(2, 1.4f, -2), radius, radius * 9});
     SetLights(lighting);
     UpdCB();
-    SetTransform(TransformComponent{{0, 0, 0}, {0.12f, rotation, 0}, {2, 2, 2}});
-    DrawMesh(mesh);
+    const TransformComponent transform = materialSphere
+        ? TransformComponent{{0, 0, 0}, {0.12f, preview.yaw, 0}, {2, 2, 2}}
+        : TransformComponent{{0, 0, 0}, {0, 0, 0}, {1, 1, 1}};
+    SetTransform(transform);
+    for (bool blended : {false, true})
+    {
+        for (uint32_t index = 0; index < mesh.submeshes.size(); ++index)
+        {
+            if (preview.isolatedSubmesh >= 0 && index != static_cast<uint32_t>(preview.isolatedSubmesh))
+            {
+                continue;
+            }
+            const MaterialID material = index < preview.materials.size() && preview.materials[index]
+                ? preview.materials[index] : mesh.submeshes[index].material;
+            const auto& surface = mResourceManager->GetMaterial(material);
+            if (blended == (surface.base && surface.base->renderState.blendEnabled))
+            {
+                DrawGpuSubmesh(*gpuMesh, index, material);
+            }
+        }
+    }
 
     barrier = CD3DX12_RESOURCE_BARRIER::Transition(target.color.Get(),
         D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -301,5 +376,137 @@ void D3DRenderAdapter::DrawMaterialPreview(MeshID mesh, float rotation)
 
     mEditorScene = editorScene;
     mPassConstantIndex = 0;
+    mPreviewMode = MeshPreviewMode::Lit;
+    mActivePreviewTarget = nullptr;
     mMainPassCB = sceneConstants;
+}
+
+namespace
+{
+    constexpr UINT ThumbnailSize = 128;
+    constexpr UINT ThumbnailRowBytes = ThumbnailSize * 4;
+    constexpr UINT ThumbnailBytes = ThumbnailRowBytes * ThumbnailSize;
+    constexpr UINT ThumbnailFirstDescriptor = 832;
+}
+
+void D3DRenderAdapter::GenerateThumbnail(const MeshPreview& preview, bool sphere, const std::string& key)
+{
+    if (mThumbnailReadback.buffer || !preview.mesh || !GetMeshGPU(preview.mesh))
+    {
+        return;
+    }
+    if (!mThumbnailTarget)
+    {
+        mThumbnailTarget = CreateEditorTarget(ThumbnailSize, ThumbnailSize, 998, false);
+    }
+    RenderPreview(*mThumbnailTarget, 3, preview, sphere);
+    const auto heap = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_READBACK);
+    const auto description = CD3DX12_RESOURCE_DESC::Buffer(ThumbnailBytes);
+    ThrowIfFailed(md3dDevice->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &description,
+        D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&mThumbnailReadback.buffer)));
+    auto* color = mThumbnailTarget->color.Get();
+    auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(color,
+        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    mCommandList->ResourceBarrier(1, &barrier);
+    const D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint{0,
+        {mBackBufferFormat, ThumbnailSize, ThumbnailSize, 1, ThumbnailRowBytes}};
+    const CD3DX12_TEXTURE_COPY_LOCATION source(color, 0);
+    const CD3DX12_TEXTURE_COPY_LOCATION destination(mThumbnailReadback.buffer.Get(), footprint);
+    mCommandList->CopyTextureRegion(&destination, 0, 0, 0, &source, nullptr);
+    barrier = CD3DX12_RESOURCE_BARRIER::Transition(color,
+        D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    mCommandList->ResourceBarrier(1, &barrier);
+    mThumbnailReadback.key = key;
+    mThumbnailReadback.fence = mCurrentFence + 1;
+}
+
+bool D3DRenderAdapter::PollThumbnail(std::string& key, std::vector<uint8_t>& pixels)
+{
+    if (!mThumbnailReadback.buffer || mFence->GetCompletedValue() < mThumbnailReadback.fence)
+    {
+        return false;
+    }
+    void* mapped = nullptr;
+    const D3D12_RANGE readRange{0, ThumbnailBytes};
+    ThrowIfFailed(mThumbnailReadback.buffer->Map(0, &readRange, &mapped));
+    const auto* bytes = static_cast<const uint8_t*>(mapped);
+    pixels.assign(bytes, bytes + ThumbnailBytes);
+    const D3D12_RANGE writtenRange{0, 0};
+    mThumbnailReadback.buffer->Unmap(0, &writtenRange);
+    key = std::move(mThumbnailReadback.key);
+    mThumbnailReadback = {};
+    return true;
+}
+
+void D3DRenderAdapter::QueueThumbnailPixels(const std::string& key, std::vector<uint8_t> pixels)
+{
+    if (pixels.size() == ThumbnailBytes && mThumbnailUploads.size() < 16)
+    {
+        mThumbnailUploads.emplace_back(key, std::move(pixels));
+    }
+}
+
+uint64_t D3DRenderAdapter::FindThumbnail(const std::string& key)
+{
+    for (UINT index = 0; index < mThumbnailSlots.size(); ++index)
+    {
+        auto& slot = mThumbnailSlots[index];
+        if (slot.key == key && slot.texture)
+        {
+            slot.lastUse = mCurrentFence + 1;
+            return GetGPUDescriptorHandle(ThumbnailFirstDescriptor + index).ptr;
+        }
+    }
+    return 0;
+}
+
+void D3DRenderAdapter::PumpThumbnailUploads()
+{
+    for (int uploaded = 0; uploaded < 2 && !mThumbnailUploads.empty(); ++uploaded)
+    {
+        auto& [key, pixels] = mThumbnailUploads.front();
+        if (FindThumbnail(key))
+        {
+            mThumbnailUploads.pop_front();
+            continue;
+        }
+        const auto iterator = std::min_element(mThumbnailSlots.begin(), mThumbnailSlots.end(),
+            [](const ThumbnailSlot& first, const ThumbnailSlot& second)
+            {
+                return first.lastUse < second.lastUse;
+            });
+        auto& slot = *iterator;
+        if (slot.lastUse > mFence->GetCompletedValue())
+        {
+            return;
+        }
+        const UINT index = ThumbnailFirstDescriptor + static_cast<UINT>(iterator - mThumbnailSlots.begin());
+        auto texture = std::make_unique<TextureGPU>();
+        const auto heap = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
+        const auto description = CD3DX12_RESOURCE_DESC::Tex2D(DXGI_FORMAT_R8G8B8A8_UNORM,
+            ThumbnailSize, ThumbnailSize, 1, 1);
+        ThrowIfFailed(md3dDevice->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &description,
+            D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&texture->Resource)));
+        const auto upload = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
+        const auto uploadDescription = CD3DX12_RESOURCE_DESC::Buffer(ThumbnailBytes);
+        ThrowIfFailed(md3dDevice->CreateCommittedResource(&upload, D3D12_HEAP_FLAG_NONE, &uploadDescription,
+            D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&texture->UploadHeap)));
+        D3D12_SUBRESOURCE_DATA source{pixels.data(), ThumbnailRowBytes, ThumbnailBytes};
+        UpdateSubresources(mCommandList.Get(), texture->Resource.Get(), texture->UploadHeap.Get(), 0, 0, 1, &source);
+        const auto barrier = CD3DX12_RESOURCE_BARRIER::Transition(texture->Resource.Get(),
+            D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        mCommandList->ResourceBarrier(1, &barrier);
+        const CD3DX12_CPU_DESCRIPTOR_HANDLE descriptor(mCbvSrvUavHeap->GetCPUDescriptorHandleForHeapStart(),
+            index, mCbvSrvUavDescriptorSize);
+        md3dDevice->CreateShaderResourceView(texture->Resource.Get(), nullptr, descriptor);
+        slot = {key, std::move(texture), mCurrentFence + 1};
+        mThumbnailUploads.pop_front();
+    }
+    for (auto& slot : mThumbnailSlots)
+    {
+        if (slot.texture && slot.lastUse <= mFence->GetCompletedValue())
+        {
+            slot.texture->UploadHeap.Reset();
+        }
+    }
 }

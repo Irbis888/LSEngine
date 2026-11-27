@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "3413693ef10f5934abf37500debc8620",
+  "data": {
+    "name": "Grille",
+    "source": "Assets/MaterialDemo/Grille.png"
+  }
+}

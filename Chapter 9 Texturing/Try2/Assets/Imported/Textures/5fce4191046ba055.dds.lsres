@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "df3df18e5c7850e8ab6bd31b084ec2a5",
+  "data": {
+    "name": "terrain_hm",
+    "source": "Assets/Imported/Textures/5fce4191046ba055.dds"
+  }
+}

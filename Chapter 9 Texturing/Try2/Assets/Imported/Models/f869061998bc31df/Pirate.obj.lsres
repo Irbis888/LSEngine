@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "439691a52a70590682de3ed07bb81644",
+  "data": {
+    "name": "Pirate",
+    "source": "Assets/Imported/Models/f869061998bc31df/Pirate.obj",
+    "bakeNodes": false
+  }
+}

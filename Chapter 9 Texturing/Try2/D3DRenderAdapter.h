@@ -73,6 +73,13 @@ public:
     uint64_t MaterialPreviewTexture() override;
     uint64_t TexturePreview(TextureID texture) override;
     void DrawMaterialPreview(MeshID mesh, float rotation) override;
+    uint64_t MeshPreviewTexture() override;
+    void DrawMeshPreview(const MeshPreview& preview) override;
+    void QueueMeshUpload(MeshID mesh) override;
+    void GenerateThumbnail(const MeshPreview& preview, bool sphere, const std::string& key);
+    bool PollThumbnail(std::string& key, std::vector<uint8_t>& pixels);
+    void QueueThumbnailPixels(const std::string& key, std::vector<uint8_t> pixels);
+    uint64_t FindThumbnail(const std::string& key);
 
     // Draw a specific submesh from a mesh
     void DrawSubmesh(MeshID meshId, uint32_t submeshIndex) override;
@@ -118,6 +125,7 @@ private:
         SurfaceProgram program;
         SurfaceMode mode = SurfaceMode::Opaque;
         bool twoSided = false;
+        bool wireframe = false;
         MaterialRenderState renderState;
         DXGI_FORMAT colorFormat = DXGI_FORMAT_UNKNOWN;
         DXGI_FORMAT identifierFormat = DXGI_FORMAT_UNKNOWN;
@@ -188,6 +196,27 @@ private:
     std::unique_ptr<EditorTarget> CreateEditorTarget(uint32_t width, uint32_t height, UINT srvIndex, bool picking);
     std::unique_ptr<EditorTarget> mEditorTarget;
     std::unique_ptr<EditorTarget> mMaterialPreview;
+    std::unique_ptr<EditorTarget> mMeshPreview;
+    std::unique_ptr<EditorTarget> mThumbnailTarget;
+    struct ThumbnailReadback
+    {
+        std::string key;
+        ComPtr<ID3D12Resource> buffer;
+        UINT64 fence = 0;
+    };
+    ThumbnailReadback mThumbnailReadback;
+    struct ThumbnailSlot
+    {
+        std::string key;
+        std::unique_ptr<TextureGPU> texture;
+        UINT64 lastUse = 0;
+    };
+    std::array<ThumbnailSlot, 64> mThumbnailSlots;
+    std::deque<std::pair<std::string, std::vector<uint8_t>>> mThumbnailUploads;
+    void PumpThumbnailUploads();
+    const EditorTarget* mActivePreviewTarget = nullptr;
+    MeshPreviewMode mPreviewMode = MeshPreviewMode::Lit;
+    void RenderPreview(EditorTarget& target, UINT passIndex, const MeshPreview& preview, bool materialSphere);
     UINT mPassConstantIndex = 0;
     std::deque<std::unique_ptr<EditorTarget>> mRetiredEditorTargets;
     std::vector<UINT> mFreeEditorDescriptors;
@@ -300,6 +329,8 @@ public:
     std::unordered_map<MeshID, std::unique_ptr<MeshGPU>> mGeometries;
     std::unordered_map<std::string, std::unique_ptr<MaterialGPU>> mMaterials;
     std::unordered_map<std::string, std::unique_ptr<TextureGPU>> mTextures;
+    std::deque<std::pair<UINT64, std::unique_ptr<TextureGPU>>> mRetiredTextures;
+    std::array<std::vector<UINT>, 2> mFreeTextureDescriptors;
     std::unordered_map<std::string, ComPtr<ID3D12PipelineState>> mPSOs;
     std::unordered_map<std::string, ComPtr<ID3D12RootSignature>> mRootSignatures;
 

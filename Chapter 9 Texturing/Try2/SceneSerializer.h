@@ -18,6 +18,8 @@ public:
         std::string source;
         std::string primitive;
         std::string path;
+        uint32_t slices = 32;
+        uint32_t stacks = 16;
         std::optional<MaterialDesc> material;
     };
     struct EntityDescription
@@ -26,6 +28,7 @@ public:
         TransformComponent transform;
         std::optional<MeshDescription> mesh;
         std::string materialAsset;
+        bool hasMaterialComponent = false;
         std::optional<RenderOrderComponent> renderOrder;
         std::optional<CameraComponent> camera;
         std::optional<DirectionalLightComponent> directionalLight;
@@ -39,6 +42,7 @@ public:
     struct SceneData { std::vector<EntityDescription> entities; };
 
     // CPU-only file reading, JSON parsing and validation, safe inside a job.
+    static MeshID RequestMesh(ResourceManager& resources, const MeshDescription& mesh);
     static MaterialDesc ReadMaterialAsset(const std::filesystem::path& file);
     static SceneData Read(const std::string& path);
     // One entity object in the scene-entity format (tag defaults to defaultTag). CPU-only.

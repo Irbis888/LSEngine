@@ -48,11 +48,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -76,11 +76,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label1.lsmaterial"
+        "asset": "uid:bf857ea0bd745365bede4f6cec11cc06"
       },
       "renderOrder": 1000
     },
@@ -104,11 +104,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -132,11 +132,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label2.lsmaterial"
+        "asset": "uid:5cc74619d2ca58b98943f01d37f30234"
       },
       "renderOrder": 1000
     },
@@ -160,11 +160,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -188,11 +188,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label3.lsmaterial"
+        "asset": "uid:5fca1afea9d7559e8e9467cf853b5372"
       },
       "renderOrder": 1000
     },
@@ -216,11 +216,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -244,11 +244,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label4.lsmaterial"
+        "asset": "uid:0d6d08cae98753bb8dcfc3baa4c828a2"
       },
       "renderOrder": 1000
     },
@@ -272,11 +272,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -300,11 +300,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label5.lsmaterial"
+        "asset": "uid:feb211a8799959f9bd59ebd3b6540f72"
       },
       "renderOrder": 1000
     },
@@ -328,11 +328,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -356,11 +356,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label6.lsmaterial"
+        "asset": "uid:372a690c022252dab3e5f4d3b49ae8ed"
       },
       "renderOrder": 1000
     },
@@ -384,11 +384,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -412,11 +412,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label7.lsmaterial"
+        "asset": "uid:7b7789373a8152d79075f919fe6223e5"
       },
       "renderOrder": 1000
     },
@@ -440,11 +440,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -468,11 +468,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label8.lsmaterial"
+        "asset": "uid:2c970b1b28f952ee9eabbe9950955f16"
       },
       "renderOrder": 1000
     },
@@ -496,11 +496,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Card.lsmaterial"
+        "asset": "uid:03cdf87538ce55c2b73de5c7ae92a833"
       },
       "renderOrder": -100
     },
@@ -524,11 +524,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Label9.lsmaterial"
+        "asset": "uid:f29f7fadf2aa5c2fa804beea1e39f6c0"
       },
       "renderOrder": 1000
     },
@@ -556,7 +556,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Blue.lsmaterial"
+        "asset": "uid:d2e25ebe65085a699c7b5f82617e6554"
       }
     },
     {
@@ -583,7 +583,7 @@
         "primitive": "cube"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Orange.lsmaterial"
+        "asset": "uid:b584e0b5ec835e06a7dfce0bc70bdfd4"
       }
     },
     {
@@ -606,11 +606,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Blue.lsmaterial"
+        "asset": "uid:d2e25ebe65085a699c7b5f82617e6554"
       }
     },
     {
@@ -633,11 +633,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Mask.lsmaterial"
+        "asset": "uid:185f4e4fef8453e5a4f2b32d608962d5"
       }
     },
     {
@@ -660,11 +660,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Gray.lsmaterial"
+        "asset": "uid:3c1ecc3ada805cffa26ab04fdc3a712e"
       }
     },
     {
@@ -687,11 +687,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/AlphaRed.lsmaterial"
+        "asset": "uid:e93965a65e925cbc93ab97c15fbfb6b6"
       }
     },
     {
@@ -714,11 +714,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/AlphaGreen.lsmaterial"
+        "asset": "uid:dea01f753898583282bb4c906e9dff92"
       }
     },
     {
@@ -741,11 +741,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/AlphaBlue.lsmaterial"
+        "asset": "uid:2bde169240ab5fe497170e0a8477efa0"
       }
     },
     {
@@ -772,7 +772,7 @@
         "primitive": "cube"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Yellow.lsmaterial"
+        "asset": "uid:b920985510285f70b4ca4fce7076ef2e"
       }
     },
     {
@@ -799,7 +799,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/AddRed.lsmaterial"
+        "asset": "uid:1b0987c56b9c5e918358b2c5f93945f4"
       }
     },
     {
@@ -826,7 +826,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/AddGreen.lsmaterial"
+        "asset": "uid:fe46631a58c7513a9fbf33befa9ba5a3"
       }
     },
     {
@@ -853,7 +853,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/AddBlue.lsmaterial"
+        "asset": "uid:6562762071aa5e1eb80cda7f3b98de36"
       }
     },
     {
@@ -876,11 +876,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Gray.lsmaterial"
+        "asset": "uid:3c1ecc3ada805cffa26ab04fdc3a712e"
       }
     },
     {
@@ -907,7 +907,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/NoTest.lsmaterial"
+        "asset": "uid:a287d8a6e6e151d8b9eb1a11c854e94c"
       },
       "renderOrder": 20
     },
@@ -931,11 +931,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Orange.lsmaterial"
+        "asset": "uid:b584e0b5ec835e06a7dfce0bc70bdfd4"
       }
     },
     {
@@ -962,7 +962,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Blue.lsmaterial"
+        "asset": "uid:d2e25ebe65085a699c7b5f82617e6554"
       },
       "renderOrder": 20
     },
@@ -986,11 +986,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/NoWrite.lsmaterial"
+        "asset": "uid:581e60d2cdaa5896b75bf183daca8398"
       }
     },
     {
@@ -1017,7 +1017,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Blue.lsmaterial"
+        "asset": "uid:d2e25ebe65085a699c7b5f82617e6554"
       },
       "renderOrder": 20
     },
@@ -1041,11 +1041,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Gray.lsmaterial"
+        "asset": "uid:3c1ecc3ada805cffa26ab04fdc3a712e"
       }
     },
     {
@@ -1072,7 +1072,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Greater.lsmaterial"
+        "asset": "uid:a8e4b420eebb5d8c814bc7827b9664f6"
       },
       "renderOrder": 20
     },
@@ -1096,11 +1096,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Gray.lsmaterial"
+        "asset": "uid:3c1ecc3ada805cffa26ab04fdc3a712e"
       }
     },
     {
@@ -1123,11 +1123,11 @@
         ]
       },
       "mesh": {
-        "source": "model",
-        "path": "Assets/MaterialRenderStatesDemo/Quad.obj"
+        "source": "asset",
+        "path": "uid:01c2222c2dad57f5bf4e99f8e89c3022"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/UnconditionalWrite.lsmaterial"
+        "asset": "uid:e6163968b3b0533e91b7356ee8dcdd52"
       },
       "renderOrder": 10
     },
@@ -1155,7 +1155,7 @@
         "primitive": "sphere"
       },
       "materialComponent": {
-        "asset": "Assets/MaterialRenderStatesDemo/Blue.lsmaterial"
+        "asset": "uid:d2e25ebe65085a699c7b5f82617e6554"
       },
       "renderOrder": 20
     }

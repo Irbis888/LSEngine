@@ -1,0 +1,306 @@
+# Blender MTL File: 'None'
+# Material Count: 25
+
+newmtl Material__25
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/f864c2d24cc9b491.dds
+map_Disp ../../Textures/0d4c35719713b8ef.dds
+map_Ka ../../Textures/f864c2d24cc9b491.dds
+
+newmtl Material__298
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/c48771bda6404f43.dds
+map_Disp ../../Textures/ff6512ba81262c4b.dds
+map_Ka ../../Textures/c48771bda6404f43.dds
+
+newmtl Material__47
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+
+
+newmtl Material__57
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 1.000000
+illum 2
+map_Kd ../../Textures/486026701db1d1aa.dds
+# missing map_d textures/vase_plant_mask.dds
+map_Ka ../../Textures/486026701db1d1aa.dds
+
+newmtl arch
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/bca0508538aed629.dds
+map_Ka ../../Textures/bca0508538aed629.dds
+map_Disp ../../Textures/77a47c954a512890.dds
+
+newmtl bricks
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/e78ec921dd155516.dds
+map_Disp ../../Textures/106a9610f0a2a669.dds
+map_Ka ../../Textures/e78ec921dd155516.dds
+
+newmtl ceiling
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/4fa8a2bcb185578b.dds
+map_Ka ../../Textures/4fa8a2bcb185578b.dds
+map_Disp ../../Textures/c1a86d65a930e504.dds
+
+newmtl chain
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 1.000000
+illum 2
+map_Kd ../../Textures/4f08483078f45f5e.dds
+# missing map_d textures/chain_texture_mask.dds
+map_Disp ../../Textures/6248ef4146b7a827.dds
+map_Ka ../../Textures/4f08483078f45f5e.dds
+
+newmtl column_a
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/218b1f3ff4530169.dds
+map_Disp ../../Textures/10e4b9e188bce4b2.dds
+map_Ka ../../Textures/218b1f3ff4530169.dds
+
+newmtl column_b
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/74e3f1f09b33297e.dds
+map_Disp ../../Textures/a78d3fcea11cb856.dds
+map_Ka ../../Textures/74e3f1f09b33297e.dds
+
+newmtl column_c
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/f046053eb31a6e28.dds
+map_Disp ../../Textures/344ff64d8f5aa466.dds
+map_Ka ../../Textures/f046053eb31a6e28.dds
+
+newmtl details
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/fdf5e69090872119.dds
+map_Ka ../../Textures/fdf5e69090872119.dds
+map_Disp ../../Textures/776f499901fe5587.dds
+
+newmtl fabric_a
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/b91ceaa7fe3636cc.dds
+map_Ka ../../Textures/b91ceaa7fe3636cc.dds
+map_Disp ../../Textures/83143fb211e44674.dds
+
+newmtl fabric_c
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/69cfc2a20e05e127.dds
+map_Ka ../../Textures/69cfc2a20e05e127.dds
+map_Disp ../../Textures/e5bec9cf4749f124.dds
+
+
+newmtl fabric_d
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/fc2c5d47e448a1c2.dds
+map_Ka ../../Textures/fc2c5d47e448a1c2.dds
+map_Disp ../../Textures/83143fb211e44674.dds
+
+
+newmtl fabric_e
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/b68e0c56d1a3a075.dds
+map_Ka ../../Textures/b68e0c56d1a3a075.dds
+map_Disp ../../Textures/83143fb211e44674.dds
+
+
+newmtl fabric_f
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/950b5f9e7d96f68a.dds
+map_Ka ../../Textures/950b5f9e7d96f68a.dds
+map_Disp ../../Textures/e5bec9cf4749f124.dds
+
+newmtl fabric_g
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/70e49279319553f4.dds
+map_Ka ../../Textures/70e49279319553f4.dds
+map_Disp ../../Textures/e5bec9cf4749f124.dds
+
+
+newmtl flagpole
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/377b160387d744b9.dds
+map_Ka ../../Textures/377b160387d744b9.dds
+map_Disp ../../Textures/fa8b92f3f9c76c64.dds
+
+newmtl floor
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/60389cd74c3943e6.dds
+map_Ka ../../Textures/60389cd74c3943e6.dds
+map_Disp ../../Textures/052829621e758c59.dds
+
+newmtl leaf
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 1.000000
+illum 2
+map_Kd ../../Textures/985262c76fcfba79.dds
+# missing map_d textures/sponza_thorn_mask.dds
+map_Disp ../../Textures/b640b82bea99fe45.dds
+map_Ka ../../Textures/985262c76fcfba79.dds
+
+newmtl roof
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/c842a026c463a361.dds
+map_Ka ../../Textures/c842a026c463a361.dds
+map_Disp ../../Textures/9e7c11b9c73de325.dds
+
+newmtl vase
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/f6074292ea03adfa.dds
+map_Ka ../../Textures/f6074292ea03adfa.dds
+map_Disp ../../Textures/98f1ff491097b0f9.dds
+
+newmtl vase_hanging
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/7656d1d3b5e27c95.dds
+map_Ka ../../Textures/7656d1d3b5e27c95.dds
+map_Disp ../../Textures/6777e7430d6e0fac.dds
+
+newmtl vase_round
+Ns 7.843137
+Ka 0.000000 0.000000 0.000000
+Kd 0.470400 0.470400 0.470400
+Ks 0.000000 0.000000 0.000000
+Ni 1.000000
+d 0.000000
+illum 2
+map_Kd ../../Textures/2e648c7ee630eced.dds
+map_Disp ../../Textures/51016a9af788b3ef.dds
+map_Ka ../../Textures/2e648c7ee630eced.dds

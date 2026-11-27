@@ -1,0 +1,9 @@
+{
+  "version": 2,
+  "type": "Texture",
+  "uid": "eff42e27c52f5816afaeb1fabccf038a",
+  "data": {
+    "name": "diablo3_pose_nm_tangent",
+    "source": "Assets/Imported/Textures/d217146d3f3b1972.dds"
+  }
+}

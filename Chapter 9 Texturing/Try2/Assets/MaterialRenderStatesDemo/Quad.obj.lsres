@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "01c2222c2dad57f5bf4e99f8e89c3022",
+  "data": {
+    "name": "Quad",
+    "source": "Assets/MaterialRenderStatesDemo/Quad.obj",
+    "bakeNodes": false
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "type": "StaticMesh",
+  "uid": "47af29d806175bb7894c993484843215",
+  "data": {
+    "name": "african_head",
+    "source": "Assets/Imported/Models/baced4d75f62d7cf/african_head.obj",
+    "bakeNodes": false
+  }
+}

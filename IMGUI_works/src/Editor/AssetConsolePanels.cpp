@@ -1,3 +1,5 @@
+#include "MeshEditor.h"
+#include "ThumbnailManager.h"
 #include "EditorContext.h"
 #include "EditorSceneIO.h"
 #include "EditorProject.h"
@@ -19,11 +21,35 @@ void Editor_DrawAssetsAndConsole(EditorContext& context)
         if (ImGui::Begin("Asset Browser###AssetBrowser", &context.showAssets) && context.engine)
         {
             static std::filesystem::path relativeDirectory;
+            static ImGuiTextFilter search;
+            search.Draw("Search resources");
+            ImGui::SameLine();
+            if (ImGui::Button("Refresh"))
+            {
+                Editor_RefreshResources(context);
+            }
             const auto root = context.engine->GetAssetRoot();
             ImGui::TextDisabled("%s", AssetPaths::ToUtf8(root / relativeDirectory).c_str());
             if (!relativeDirectory.empty() && ImGui::Button("Up"))
             {
                 relativeDirectory = relativeDirectory.parent_path();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Register model"))
+            {
+                try
+                {
+                    const auto source = EditorProject::PickOpenFile(L"Choose a model already in the project", root / relativeDirectory,
+                        L"Static models", L"*.obj;*.dae;*.fbx;*.gltf;*.glb;*.ply;*.stl;*.3ds");
+                    if (!source.empty())
+                    {
+                        Editor_OpenMesh(context, context.resources->RegisterAssetSource(source, "StaticMesh"));
+                    }
+                }
+                catch (const std::exception& error)
+                {
+                    context.statusMessage = error.what();
+                }
             }
             std::error_code error;
             std::vector<std::filesystem::directory_entry> entries;
@@ -32,6 +58,18 @@ void Editor_DrawAssetsAndConsole(EditorContext& context)
                 if (!entry.path().filename().wstring().starts_with(L".") && !entry.is_symlink())
                 {
                     entries.push_back(entry);
+                }
+            }
+            if (search.IsActive())
+            {
+                entries.clear();
+                for (const auto& asset : context.resources->GetAssetIndex().Entries())
+                {
+                    const auto path = AssetPaths::ToUtf8(asset.file);
+                    if (search.PassFilter(asset.name.c_str()) || search.PassFilter(path.c_str()))
+                    {
+                        entries.emplace_back(asset.file);
+                    }
                 }
             }
             std::sort(entries.begin(), entries.end(), [](const auto& left, const auto& right)
@@ -55,15 +93,44 @@ void Editor_DrawAssetsAndConsole(EditorContext& context)
                 {
                     const auto& entry = entries[entryIndex];
                     const auto relativePath = entry.path().lexically_relative(root);
-                    const std::string label = (entry.is_directory() ? "[Folder] " : "") + AssetPaths::ToUtf8(entry.path().filename());
+                    const auto path = AssetPaths::ToUtf8(relativePath);
+                    std::optional<ProjectAsset> resource;
+                    std::string diagnostic;
+                    if (ProjectAssets::IsResource(entry.path()))
+                    {
+                        try
+                        {
+                            resource = ProjectAssets::Inspect(entry.path());
+                        }
+                        catch (const std::exception& error)
+                        {
+                            diagnostic = error.what();
+                        }
+                    }
+                    const std::string label = resource ? resource->name + "  [" + resource->type + "]" :
+                        (entry.is_directory() ? "[Folder] " : "") + AssetPaths::ToUtf8(entry.path().filename());
+                    const std::string reference = resource ? "uid:" + resource->uid : path;
                     ImGui::PushID(entryIndex);
                     const ImVec2 rowOrigin = ImGui::GetCursorScreenPos();
-                    if (!entry.is_directory() && Editor_IsTextureAsset(entry.path()))
+                    if (resource)
                     {
-                        Editor_DrawTextureThumbnail(context, entry.path().wstring());
+                        Editor_DrawAssetThumbnail(context, reference, resource->type);
+                    }
+                    else if (!entry.is_directory() && Editor_IsTextureAsset(entry.path()))
+                    {
+                        Editor_DrawAssetThumbnail(context, path, "Texture");
                     }
                     ImGui::SetCursorScreenPos(ImVec2(rowOrigin.x + 76, rowOrigin.y));
                     ImGui::Selectable(label.c_str(), false, ImGuiSelectableFlags_None, ImVec2(0, 72));
+                    ImGui::SetItemTooltip("%s", diagnostic.empty() ? path.c_str() : diagnostic.c_str());
+                    if (resource && (resource->type == "StaticMesh" || resource->type == "Material") &&
+                        ImGui::BeginDragDropSource())
+                    {
+                        const auto* payload = resource->type == "StaticMesh" ? "LS_STATIC_MESH" : "LS_MATERIAL";
+                        ImGui::SetDragDropPayload(payload, reference.c_str(), reference.size() + 1);
+                        ImGui::TextUnformatted(label.c_str());
+                        ImGui::EndDragDropSource();
+                    }
                     ImGui::PopID();
                     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
                     {
@@ -73,8 +140,15 @@ void Editor_DrawAssetsAndConsole(EditorContext& context)
                             directoryChanged = true;
                             break;
                         }
-                        const auto path = AssetPaths::ToUtf8(relativePath);
-                        if (_wcsicmp(entry.path().extension().c_str(), L".lsmaterial") == 0)
+                        if (resource && resource->type == "StaticMesh")
+                        {
+                            Editor_OpenMesh(context, reference);
+                        }
+                        else if (resource && resource->type == "Material")
+                        {
+                            Editor_OpenMaterial(context, reference);
+                        }
+                        else if (_wcsicmp(entry.path().extension().c_str(), L".lsmaterial") == 0)
                         {
                             Editor_OpenMaterial(context, path);
                         }
