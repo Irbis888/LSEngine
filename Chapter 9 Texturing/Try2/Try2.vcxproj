@@ -180,6 +180,8 @@
     <ClCompile Include="RenderSystem.cpp" />
     <ClCompile Include="ImageIO.cpp" />
     <ClCompile Include="ResourceManager.cpp" />
+    <ClCompile Include="AnimationSystem.cpp" />
+    <ClCompile Include="SkeletalImport.cpp" />
     <ClCompile Include="SceneFactory.cpp" />
     <ClCompile Include="SceneSerializer.cpp" />
     <ClCompile Include="Try2.cpp" />
@@ -233,6 +235,9 @@
     <ClInclude Include="RenderSystem.h" />
     <ClInclude Include="ImageIO.h" />
     <ClInclude Include="ResourceManager.h" />
+    <ClInclude Include="Animation.h" />
+    <ClInclude Include="AnimationSystem.h" />
+    <ClInclude Include="SkeletalImport.h" />
     <ClInclude Include="SceneFactory.h" />
     <ClInclude Include="SceneSerializer.h" />
     <ClInclude Include="World.h" />

@@ -37,6 +37,7 @@ public:
         std::optional<RigidbodyComponent> rigidbody;
         std::optional<ColliderComponent> collider;
         std::optional<ScriptComponent> script;
+        std::optional<AnimationSettings> animation;
         std::optional<TerrainComponent> terrain;
     };
     struct SceneData { std::vector<EntityDescription> entities; };
@@ -46,6 +47,8 @@ public:
     static MaterialDesc ReadMaterialAsset(const std::filesystem::path& file);
     static SceneData Read(const std::string& path);
     // One entity object in the scene-entity format (tag defaults to defaultTag). CPU-only.
+    static void SavePrefab(const entt::registry& registry, entt::entity entity,
+        const std::filesystem::path& file, const std::filesystem::path& assetRoot);
     static EntityDescription ReadPrefab(const std::filesystem::path& file, const std::string& defaultTag);
     // Only the main thread may publish entities and request resources.
     static void CreateEntity(World& world, ResourceManager& resources, const EntityDescription& entity);

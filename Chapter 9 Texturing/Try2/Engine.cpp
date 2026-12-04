@@ -253,6 +253,7 @@ bool Engine::RestorePlaySnapshot(const std::string& path, std::string& outError)
 
 void Engine::Draw(const FrameContext& context)
 {
+    mAnimation.Update(world.registry, context.timer.DeltaTime(), IsPlaying());
 	for (auto& system : renderSystems)
 	{
 		system->Update(world.registry, context);

@@ -223,6 +223,90 @@ namespace
         }
     }
 
+    void DrawAnimationComponent(EditorContext& context, entt::entity entity)
+    {
+        auto& registry = *context.registry;
+        auto* animation = registry.try_get<AnimationComponent>(entity);
+        if (!animation || !ImGui::CollapsingHeader("Animation", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            return;
+        }
+
+        const auto* mesh = registry.try_get<MeshComponent>(entity);
+        const auto* resource = mesh && mesh->meshID ? &context.resources->GetMesh(mesh->meshID) : nullptr;
+        const auto* skeleton = resource ? resource->animation.get() : nullptr;
+        const auto* selected = skeleton ? skeleton->FindClip(animation->settings.clip) : nullptr;
+        if (skeleton && !skeleton->clips.empty())
+        {
+            const char* current = selected ? selected->name.c_str() : "Select a clip";
+            if (ImGui::BeginCombo("Clip", current))
+            {
+                for (const auto& clip : skeleton->clips)
+                {
+                    if (ImGui::Selectable(clip.name.c_str(), selected == &clip))
+                    {
+                        animation->SelectClip(clip.name);
+                        selected = &clip;
+                    }
+                    if (selected == &clip)
+                    {
+                        ImGui::SetItemDefaultFocus();
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            if (!selected)
+            {
+                ImGui::TextWrapped("Clip unavailable: %s", animation->settings.clip.c_str());
+            }
+        }
+        else if (resource && resource->state == ResourceState::Loading)
+        {
+            ImGui::TextDisabled("Loading mesh…");
+        }
+        else
+        {
+            ImGui::TextWrapped("Assign a skinned mesh with animation clips.");
+        }
+
+        ImGui::Checkbox("Play on Start", &animation->settings.playOnStart);
+        ImGui::Checkbox("Loop", &animation->settings.loop);
+        ImGui::DragFloat("Speed", &animation->settings.speed, 0.05f, 0.0f, 16.0f, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
+
+        if (selected)
+        {
+            if (ImGui::Button("Play##Animation"))
+            {
+                animation->Play();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Pause"))
+            {
+                animation->Pause();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Stop"))
+            {
+                animation->Stop();
+            }
+            const double start = 0.0;
+            double time = animation->time;
+            ImGui::BeginDisabled(selected->duration <= 0.0);
+            if (ImGui::SliderScalar("Time", ImGuiDataType_Double, &time, &start, &selected->duration, "%.3f s",
+                ImGuiSliderFlags_AlwaysClamp))
+            {
+                animation->Pause();
+                animation->Seek(time);
+            }
+            ImGui::EndDisabled();
+            ImGui::Text("Duration %.3f s", selected->duration);
+        }
+        if (ImGui::Button("Remove Animation"))
+        {
+            registry.remove<AnimationComponent>(entity);
+        }
+    }
+
     void DrawAddComponent(EditorContext& context, entt::entity entity)
     {
         if (ImGui::Button("Add Component"))
@@ -246,6 +330,7 @@ namespace
             OfferComponent<RigidbodyComponent>(registry, entity, filter, "Rigidbody");
             OfferComponent<ColliderComponent>(registry, entity, filter, "Collider");
             OfferComponent<TerrainComponent>(registry, entity, filter, "Terrain");
+            OfferComponent<AnimationComponent>(registry, entity, filter, "Animation");
             OfferComponent<ScriptComponent>(registry, entity, filter, "Lua Script");
             ImGui::EndPopup();
         }
@@ -325,6 +410,7 @@ static void DrawInspectorPanel(EditorContext& ctx)
     {
         Editor_DrawMaterialComponent(ctx, entity);
     }
+    DrawAnimationComponent(ctx, entity);
     if (auto* order = ctx.registry->try_get<RenderOrderComponent>(entity);
         order && !ctx.registry->all_of<MeshComponent>(entity))
     {

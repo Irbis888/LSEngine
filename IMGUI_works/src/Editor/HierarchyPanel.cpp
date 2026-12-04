@@ -1,6 +1,7 @@
 #include <Engine.h>
 #include <ScriptSystem.h>
 #include "EditorContext.h"
+#include "EditorProject.h"
 #include "MeshEditor.h"
 
 #include <imgui.h>
@@ -125,6 +126,12 @@ static void DrawHierarchyPanel(EditorContext& ctx)
         }
         if (ImGui::BeginPopupContextItem("Entity actions"))
         {
+            const bool canSavePrefab = Editor_CanEditComponents() && ctx.engine &&
+                ctx.registry->all_of<TagComponent, TransformComponent>(entity);
+            if (ImGui::MenuItem("Save as Prefab...", nullptr, false, canSavePrefab))
+            {
+                EditorProject::SavePrefabWithDialog(ctx, entity);
+            }
             if (Editor_CanEditComponents() && ImGui::MenuItem("Delete Entity"))
             {
                 pendingDelete = entity;

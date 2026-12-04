@@ -91,6 +91,7 @@ private:
         MeshID mesh;
         uint32_t submesh;
         MaterialID material;
+        std::span<const SkinMatrix> palette;
         float depth;
         int layer;
         bool blended;
@@ -128,8 +129,10 @@ private:
         {
             mAdapter->SetRenderEntity(submission->entity);
             mAdapter->SetTransform(*submission->transform);
+            mAdapter->SetSkinPalette(submission->palette);
             mAdapter->DrawSubmeshWithMaterial(submission->mesh, submission->submesh, submission->material);
         }
+        mAdapter->SetSkinPalette({});
     }
 
     void CollectSubmissions(entt::registry& registry, const glm::vec3& eyePosition, const glm::vec3& viewDirection)
@@ -146,6 +149,14 @@ private:
                 continue;
             }
             const auto& mesh = mResources.GetMesh(meshID);
+            std::span<const SkinMatrix> palette;
+            if (mesh.animation)
+            {
+                const auto* player = registry.try_get<AnimationComponent>(entity);
+                palette = player && player->poseMesh == meshID && !player->palette.empty()
+                    ? std::span<const SkinMatrix>(player->palette)
+                    : std::span<const SkinMatrix>(mesh.animation->bindPalette);
+            }
             const auto* overrideMaterial = registry.try_get<MaterialComponent>(entity);
             const auto* order = registry.try_get<RenderOrderComponent>(entity);
             const float depth = glm::dot(transform.position - eyePosition, viewDirection);
@@ -156,7 +167,7 @@ private:
                         ? meshComponent.inlineMaterial : mesh.submeshes[index].material);
                 const auto& material = mResources.GetMaterial(materialID);
                 const bool blended = material.base && material.base->renderState.blendEnabled;
-                mSubmissions.push_back({entity, &transform, meshID, index, materialID,
+                mSubmissions.push_back({entity, &transform, meshID, index, materialID, palette,
                     std::isfinite(depth) ? depth : 0.0f, order ? order->layer : 0, blended});
             }
         }

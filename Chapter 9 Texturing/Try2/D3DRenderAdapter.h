@@ -68,6 +68,7 @@ public:
     ) override;
 
     // Draw a complete mesh with all its submeshes, binding appropriate material for each
+    void SetSkinPalette(std::span<const SkinMatrix> palette) override;
     void DrawMesh(MeshID meshId) override;
     void DrawMeshWithMaterial(MeshID meshId, MaterialID material) override;
     uint64_t MaterialPreviewTexture() override;
@@ -300,6 +301,8 @@ private:
 
     // Frame-local constant buffer indices.
     UINT mCurrentObjectCBIndex = 0;
+    D3D12_GPU_VIRTUAL_ADDRESS UploadSkinPalette(std::span<const SkinMatrix> palette);
+    D3D12_GPU_VIRTUAL_ADDRESS mSkinPalette = 0;
     UINT mNextObjectCBIndex = 0;
     UINT mNextMaterialCBIndex = 0;
 

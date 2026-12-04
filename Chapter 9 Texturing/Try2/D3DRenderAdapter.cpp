@@ -447,6 +447,13 @@ void D3DRenderAdapter::BeginFrame()
         CloseHandle(eventHandle);
     }
 
+    mSkinPalette = 0;
+    mCurrFrameResource->SkinAddresses.clear();
+    for (auto& page : mCurrFrameResource->SkinPages)
+    {
+        page.used = 0;
+    }
+
     // Reset command allocator for this frame
     ThrowIfFailed(mCurrFrameResource->CmdListAlloc->Reset());
     ThrowIfFailed(mCommandList->Reset(mCurrFrameResource->CmdListAlloc.Get(), nullptr));
@@ -1120,6 +1127,43 @@ void D3DRenderAdapter::SetMaterial(MaterialID materialId)
     mCommandList->SetGraphicsRootConstantBufferView(4, frame.MaterialCB->Resource()->GetGPUVirtualAddress() +
         UINT64(materialIndex) * frame.MaterialCB->ElementByteSize());
     mCommandList->SetGraphicsRoot32BitConstant(5, mRenderEntityID, 0);
+    static const SkinMatrix identity;
+    const auto palette = mSkinPalette ? mSkinPalette : UploadSkinPalette(std::span<const SkinMatrix>(&identity, 1));
+    mCommandList->SetGraphicsRootShaderResourceView(8, palette);
+    mCommandList->SetGraphicsRoot32BitConstant(9, mSkinPalette ? 1u : 0u, 0);
+}
+
+D3D12_GPU_VIRTUAL_ADDRESS D3DRenderAdapter::UploadSkinPalette(std::span<const SkinMatrix> palette)
+{
+    auto& frame = *mCurrFrameResource;
+    if (const auto found = frame.SkinAddresses.find(palette.data()); found != frame.SkinAddresses.end())
+    {
+        return found->second;
+    }
+    const auto count = static_cast<UINT>(palette.size());
+    auto page = std::find_if(frame.SkinPages.begin(), frame.SkinPages.end(), [count](const auto& entry)
+    {
+        return entry.capacity - entry.used >= count;
+    });
+    if (page == frame.SkinPages.end())
+    {
+        const UINT capacity = std::max<UINT>(count, 1024);
+        frame.SkinPages.push_back({std::make_unique<UploadBuffer<SkinMatrix>>(md3dDevice.Get(), capacity, false), capacity, 0});
+        page = std::prev(frame.SkinPages.end());
+    }
+    const auto address = page->buffer->Resource()->GetGPUVirtualAddress() + UINT64(page->used) * sizeof(SkinMatrix);
+    for (UINT index = 0; index < count; ++index)
+    {
+        page->buffer->CopyData(page->used + index, palette[index]);
+    }
+    page->used += count;
+    frame.SkinAddresses.emplace(palette.data(), address);
+    return address;
+}
+
+void D3DRenderAdapter::SetSkinPalette(std::span<const SkinMatrix> palette)
+{
+    mSkinPalette = palette.empty() ? 0 : UploadSkinPalette(palette);
 }
 
 void D3DRenderAdapter::SetTimeData(float TotalTime, float DeltaTime)
@@ -1157,6 +1201,8 @@ void D3DRenderAdapter::BuildSurfaceInputLayout()
         { "NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 12, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         { "TANGENT", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, 24, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
         { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 36, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        { "BLENDINDICES", 0, DXGI_FORMAT_R32G32B32A32_UINT, 0, offsetof(Vertex, JointIndices), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+        { "BLENDWEIGHT", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, offsetof(Vertex, JointWeights), D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
     };
 }
 
@@ -1178,7 +1224,7 @@ void D3DRenderAdapter::BuildRootSignatures()
         CD3DX12_DESCRIPTOR_RANGE emissiveRange;
         emissiveRange.Init(D3D12_DESCRIPTOR_RANGE_TYPE_SRV, 1, 3);
 
-        CD3DX12_ROOT_PARAMETER rootParams[8];
+        CD3DX12_ROOT_PARAMETER rootParams[10];
         rootParams[0].InitAsDescriptorTable(1, &albedoRange, D3D12_SHADER_VISIBILITY_PIXEL);
         rootParams[1].InitAsDescriptorTable(1, &normalRange, D3D12_SHADER_VISIBILITY_PIXEL);
         rootParams[2].InitAsConstantBufferView(0, 0, D3D12_SHADER_VISIBILITY_ALL); // b0 - object/world cbuffer
@@ -1188,6 +1234,8 @@ void D3DRenderAdapter::BuildRootSignatures()
         rootParams[5].InitAsConstants(1, 3, 0, D3D12_SHADER_VISIBILITY_PIXEL);
         rootParams[6].InitAsDescriptorTable(1, &ormRange, D3D12_SHADER_VISIBILITY_PIXEL);
         rootParams[7].InitAsDescriptorTable(1, &emissiveRange, D3D12_SHADER_VISIBILITY_PIXEL);
+        rootParams[8].InitAsShaderResourceView(4, 0, D3D12_SHADER_VISIBILITY_VERTEX);
+        rootParams[9].InitAsConstants(1, 4, 0, D3D12_SHADER_VISIBILITY_VERTEX);
 
         auto staticSamplers = GetStaticSamplers();
 

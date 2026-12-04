@@ -49,12 +49,27 @@ cbuffer SurfaceMaterial : register(b2)
     float2 MaterialPadding;
 };
 
+struct SkinMatrix
+{
+    column_major float4x4 transform;
+    column_major float4x4 normal;
+};
+
+StructuredBuffer<SkinMatrix> SkinPalette : register(t4);
+
+cbuffer Skinning : register(b4)
+{
+    uint SkinEnabled;
+};
+
 struct SurfaceVertex
 {
     float3 position : POSITION;
     float3 normal : NORMAL;
     float3 tangent : TANGENT;
     float2 uv : TEXCOORD;
+    uint4 joints : BLENDINDICES;
+    float4 weights : BLENDWEIGHT;
 };
 
 struct SurfaceInterpolants
@@ -69,6 +84,27 @@ struct SurfaceInterpolants
 SurfaceInterpolants VS(SurfaceVertex vertex)
 {
     SurfaceInterpolants result;
+    if (SkinEnabled != 0 && vertex.weights.x > 0.0f)
+    {
+        float3 position = 0.0f;
+        float3 normal = 0.0f;
+        float3 tangent = 0.0f;
+        [unroll]
+        for (uint influence = 0; influence < 4; ++influence)
+        {
+            const float weight = vertex.weights[influence];
+            if (weight > 0.0f)
+            {
+                const SkinMatrix skin = SkinPalette[vertex.joints[influence]];
+                position += weight * mul(skin.transform, float4(vertex.position, 1)).xyz;
+                normal += weight * mul((float3x3)skin.normal, vertex.normal);
+                tangent += weight * mul((float3x3)skin.transform, vertex.tangent);
+            }
+        }
+        vertex.position = position;
+        vertex.normal = normal;
+        vertex.tangent = tangent;
+    }
     const float4 worldPosition = mul(float4(vertex.position, 1), World);
     result.clipPosition = mul(worldPosition, ViewProjection);
     result.worldPosition = worldPosition.xyz;

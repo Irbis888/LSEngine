@@ -313,9 +313,24 @@
     <ClCompile Include="ResourceManager.cpp">
       <Filter>Engine</Filter>
     </ClCompile>
+      <ClCompile Include="AnimationSystem.cpp">
+        <Filter>Engine</Filter>
+      </ClCompile>
+      <ClCompile Include="SkeletalImport.cpp">
+        <Filter>Engine</Filter>
+      </ClCompile>
     <ClInclude Include="ResourceManager.h">
       <Filter>Engine</Filter>
     </ClInclude>
+      <ClInclude Include="Animation.h">
+        <Filter>Engine</Filter>
+      </ClInclude>
+      <ClInclude Include="AnimationSystem.h">
+        <Filter>Engine</Filter>
+      </ClInclude>
+      <ClInclude Include="SkeletalImport.h">
+        <Filter>Engine</Filter>
+      </ClInclude>
     <ClCompile Include="Try2.cpp">
       <Filter>Engine</Filter>
     </ClCompile>

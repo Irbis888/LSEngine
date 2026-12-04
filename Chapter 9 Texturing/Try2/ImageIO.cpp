@@ -16,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <memory>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -204,6 +205,27 @@ ImageData ImageIO::Load(const fs::path& path, const LoadOptions& options)
         std::vector<uint8_t>(pixels.get(), pixels.get() + bytes));
     pixels.reset();
     if (options.generateMips) GenerateMips(image);
+    return image;
+}
+
+ImageData ImageIO::LoadEncoded(const uint8_t* bytes, size_t count)
+{
+    if (!bytes || count == 0 || count > std::numeric_limits<int>::max())
+    {
+        throw std::runtime_error("Invalid embedded texture size");
+    }
+    int width = 0;
+    int height = 0;
+    std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> pixels(
+        stbi_load_from_memory(bytes, static_cast<int>(count), &width, &height, nullptr, STBI_rgb_alpha),
+        &stbi_image_free);
+    if (!pixels)
+    {
+        throw std::runtime_error(std::string("Failed to decode embedded texture: ") + stbi_failure_reason());
+    }
+    const size_t decodedBytes = size_t(width) * height * 4;
+    auto image = FromRgba8(width, height, std::vector<uint8_t>(pixels.get(), pixels.get() + decodedBytes));
+    GenerateMips(image);
     return image;
 }
 

@@ -4,6 +4,7 @@
 #include "World.h"
 #include "ResourceManager.h"
 #include "JobSystem.h"
+#include "AnimationSystem.h"
 #include "Project.h"
 #include <chrono>
 #include <filesystem>
@@ -38,6 +39,7 @@ private:
 	JobSystem mJobs; // Must outlive ResourceManager's submitted work.
 	ResourceManager mResourceManager;
     std::unique_ptr<TerrainSystem> mTerrain;
+    AnimationSystem mAnimation{mResourceManager, mJobs};
 public:
     static constexpr const char* DefaultScenePath = "Scenes/TerrainDemo.json";
     Engine(IRenderAdapter* renderer, std::filesystem::path assetRoot = {});

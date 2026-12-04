@@ -733,6 +733,34 @@ namespace
 
 namespace
 {
+    json AnimationToJson(const AnimationSettings& animation)
+    {
+        return {
+            {"clip", animation.clip},
+            {"playOnStart", animation.playOnStart},
+            {"loop", animation.loop},
+            {"speed", animation.speed}
+        };
+    }
+
+    AnimationSettings AnimationFromJson(const json& value)
+    {
+        if (!value.is_object())
+        {
+            throw std::runtime_error("Animation must be an object");
+        }
+        AnimationSettings settings;
+        settings.clip = value.value("clip", std::string());
+        settings.playOnStart = value.value("playOnStart", true);
+        settings.loop = value.value("loop", true);
+        settings.speed = value.value("speed", 1.0f);
+        if (!std::isfinite(settings.speed) || settings.speed < 0.0f)
+        {
+            throw std::runtime_error("Animation speed must be finite and nonnegative");
+        }
+        return settings;
+    }
+
     json ScriptToJson(const ScriptComponent& script, const std::filesystem::path& root)
     {
         json parameters = json::object();
@@ -824,6 +852,10 @@ namespace
         }
         if (value.contains("rigidbody")) entity.rigidbody = JsonToRigidbody(value.at("rigidbody"));
         if (value.contains("collider")) entity.collider = JsonToCollider(value.at("collider"));
+        if (value.contains("animation"))
+        {
+            entity.animation = AnimationFromJson(value.at("animation"));
+        }
         if (value.contains("script")) entity.script = ScriptFromJson(value.at("script"));
         if (value.contains("terrain"))
         {
@@ -833,37 +865,26 @@ namespace
         return entity;
     }
 }
-
-size_t SceneSerializer::Save(const World& world, const std::string& path, const std::filesystem::path& assetRoot,
-    bool keepRuntimeMeshIds, bool portableOnly)
+ 
+namespace
 {
-    const auto root = assetRoot.empty() ? AssetPaths::FindRoot() : assetRoot;
-    json scene;
-    scene["version"] = 1;
-    scene["name"] = AssetPaths::ToUtf8(AssetPaths::FromUtf8(path).stem());
-    scene["entities"] = json::array();
-    size_t runtimeOnlyMeshes = 0;
-
-    auto view = world.registry.view<TagComponent, TransformComponent>();
-    // EnTT iterates newest first; write entities in creation order so load/save keeps the file order.
-    std::vector<entt::entity> entities(view.begin(), view.end());
-    std::reverse(entities.begin(), entities.end());
-    for (entt::entity entity : entities)
+    json SerializeEntity(const entt::registry& registry, entt::entity entity, const std::filesystem::path& root,
+        bool keepRuntimeMeshIds, bool portableOnly, size_t& runtimeOnlyMeshes)
     {
-        const auto& tag = view.get<TagComponent>(entity);
-        const auto& transform = view.get<TransformComponent>(entity);
+        const auto& tag = registry.get<TagComponent>(entity);
+        const auto& transform = registry.get<TransformComponent>(entity);
 
         json serializedEntity;
         serializedEntity["tag"] = tag.tag;
         serializedEntity["transform"] = TransformToJson(transform);
-        if (const auto* order = world.registry.try_get<RenderOrderComponent>(entity))
+        if (const auto* order = registry.try_get<RenderOrderComponent>(entity))
         {
             serializedEntity["renderOrder"] = order->layer;
         }
 
-        if (const auto* mesh = world.registry.try_get<MeshComponent>(entity))
+        if (const auto* mesh = registry.try_get<MeshComponent>(entity))
         {
-            const auto* source = world.registry.try_get<MeshSourceComponent>(entity);
+            const auto* source = registry.try_get<MeshSourceComponent>(entity);
             if (mesh->meshID && !source)
             {
                 ++runtimeOnlyMeshes;
@@ -884,45 +905,93 @@ size_t SceneSerializer::Save(const World& world, const std::string& path, const 
             }
         }
 
-        if (const auto* material = world.registry.try_get<MaterialComponent>(entity))
+        if (const auto* material = registry.try_get<MaterialComponent>(entity))
         {
             serializedEntity["materialComponent"] = {{"asset", material->assetPath.empty() ? std::string() : ProjectPath(root, material->assetPath)}};
         }
 
-        if (const auto* camera = world.registry.try_get<CameraComponent>(entity))
+        if (const auto* camera = registry.try_get<CameraComponent>(entity))
         {
             serializedEntity["camera"] = CameraToJson(*camera);
         }
 
-        if (const auto* light = world.registry.try_get<DirectionalLightComponent>(entity))
+        if (const auto* light = registry.try_get<DirectionalLightComponent>(entity))
         {
             serializedEntity["directionalLight"] = DirectionalLightToJson(*light);
         }
 
-        if (const auto* light = world.registry.try_get<PointLightComponent>(entity))
+        if (const auto* light = registry.try_get<PointLightComponent>(entity))
         {
             serializedEntity["pointLight"] = PointLightToJson(*light);
         }
 
-        if (const auto* light = world.registry.try_get<SpotLightComponent>(entity))
+        if (const auto* light = registry.try_get<SpotLightComponent>(entity))
         {
             serializedEntity["spotLight"] = SpotLightToJson(*light);
         }
 
-        if (const auto* body = world.registry.try_get<RigidbodyComponent>(entity))
+        if (const auto* body = registry.try_get<RigidbodyComponent>(entity))
         {
             serializedEntity["rigidbody"] = RigidbodyToJson(*body);
         }
 
-        if (const auto* collider = world.registry.try_get<ColliderComponent>(entity))
+        if (const auto* collider = registry.try_get<ColliderComponent>(entity))
         {
             serializedEntity["collider"] = ColliderToJson(*collider);
         }
-        if (const auto* script = world.registry.try_get<ScriptComponent>(entity))
+        if (const auto* animation = registry.try_get<AnimationComponent>(entity))
+        {
+            serializedEntity["animation"] = AnimationToJson(animation->settings);
+        }
+        if (const auto* script = registry.try_get<ScriptComponent>(entity))
+        {
             serializedEntity["script"] = ScriptToJson(*script, root);
-        if(const auto* terrain=world.registry.try_get<TerrainComponent>(entity))serializedEntity["terrain"]=TerrainToJson(*terrain, root);
+        }
+        if (const auto* terrain = registry.try_get<TerrainComponent>(entity))
+        {
+            serializedEntity["terrain"] = TerrainToJson(*terrain, root);
+        }
 
-        scene["entities"].push_back(serializedEntity);
+        return serializedEntity;
+    }
+}
+
+void SceneSerializer::SavePrefab(const entt::registry& registry, entt::entity entity,
+    const std::filesystem::path& file, const std::filesystem::path& assetRoot)
+{
+    size_t runtimeOnlyMeshes = 0;
+    const auto value = SerializeEntity(registry, entity, assetRoot, false, true, runtimeOnlyMeshes);
+    if (runtimeOnlyMeshes)
+    {
+        throw std::runtime_error("Assign a mesh asset before saving this entity as a prefab");
+    }
+    std::ofstream output(file);
+    output << value.dump(2) << '\n';
+    output.close();
+    if (!output)
+    {
+        throw std::runtime_error("Failed to save prefab: " + AssetPaths::ToUtf8(file));
+    }
+}
+
+size_t SceneSerializer::Save(const World& world, const std::string& path, const std::filesystem::path& assetRoot,
+    bool keepRuntimeMeshIds, bool portableOnly)
+{
+    const auto root = assetRoot.empty() ? AssetPaths::FindRoot() : assetRoot;
+    json scene;
+    scene["version"] = 1;
+    scene["name"] = AssetPaths::ToUtf8(AssetPaths::FromUtf8(path).stem());
+    scene["entities"] = json::array();
+    size_t runtimeOnlyMeshes = 0;
+
+    auto view = world.registry.view<TagComponent, TransformComponent>();
+    // EnTT iterates newest first; write entities in creation order so load/save keeps the file order.
+    std::vector<entt::entity> entities(view.begin(), view.end());
+    std::reverse(entities.begin(), entities.end());
+    for (entt::entity entity : entities)
+    {
+        scene["entities"].push_back(SerializeEntity(world.registry, entity, root, keepRuntimeMeshIds,
+            portableOnly, runtimeOnlyMeshes));
     }
 
     std::ofstream out(AssetPaths::FromUtf8(path));
@@ -1043,6 +1112,10 @@ void SceneSerializer::Instantiate(entt::registry& registry, entt::entity entity,
     if (description.spotLight) registry.emplace<SpotLightComponent>(entity, *description.spotLight);
     if (description.rigidbody) registry.emplace<RigidbodyComponent>(entity, *description.rigidbody);
     if (description.collider) registry.emplace<ColliderComponent>(entity, *description.collider);
+    if (description.animation)
+    {
+        registry.emplace<AnimationComponent>(entity).settings = *description.animation;
+    }
     if (description.script) registry.emplace<ScriptComponent>(entity, *description.script);
     if (description.terrain) registry.emplace<TerrainComponent>(entity, *description.terrain);
 }

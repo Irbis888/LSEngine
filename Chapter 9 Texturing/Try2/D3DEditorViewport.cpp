@@ -348,6 +348,7 @@ void D3DRenderAdapter::RenderPreview(EditorTarget& target, UINT passIndex, const
         ? TransformComponent{{0, 0, 0}, {0.12f, preview.yaw, 0}, {2, 2, 2}}
         : TransformComponent{{0, 0, 0}, {0, 0, 0}, {1, 1, 1}};
     SetTransform(transform);
+    SetSkinPalette(mesh.animation ? std::span<const SkinMatrix>(mesh.animation->bindPalette) : std::span<const SkinMatrix>());
     for (bool blended : {false, true})
     {
         for (uint32_t index = 0; index < mesh.submeshes.size(); ++index)
@@ -376,6 +377,7 @@ void D3DRenderAdapter::RenderPreview(EditorTarget& target, UINT passIndex, const
 
     mEditorScene = editorScene;
     mPassConstantIndex = 0;
+    SetSkinPalette({});
     mPreviewMode = MeshPreviewMode::Lit;
     mActivePreviewTarget = nullptr;
     mMainPassCB = sceneConstants;

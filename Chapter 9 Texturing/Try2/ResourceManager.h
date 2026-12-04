@@ -2,6 +2,7 @@
 #include <compare>
 #include <optional>
 #include "Commons.h"
+#include "Animation.h"
 #include "ImageData.h"
 #include "ProjectAssets.h"
 #include "MaterialRenderState.h"
@@ -40,6 +41,8 @@ struct Vertex
     glm::vec3 Normal;
     glm::vec3 TangentU;
     glm::vec2 TexC;
+    glm::uvec4 JointIndices{0};
+    glm::vec4 JointWeights{0.0f};
 };
 
 struct MeshGeometry
@@ -54,6 +57,7 @@ struct Mesh
     // Generated primitives upload lazily on their first draw, without the model queue.
     bool isPrimitive = false;
     std::shared_ptr<const MeshGeometry> sharedGeometry;
+    std::shared_ptr<const SkeletalAnimation> animation;
     std::string error;
     std::vector<Vertex> vertices;
     std::vector<uint32_t> indices;
@@ -325,6 +329,7 @@ private:
     MeshID CreatePrimitive(std::shared_ptr<const MeshGeometry> geometry, MaterialID material);
     std::shared_ptr<const MeshGeometry> mPlaneGeometry, mCubeGeometry;
     std::unordered_map<uint64_t, std::shared_ptr<const MeshGeometry>> mSphereGeometries;
+    size_t PublishEmbeddedTexture(const std::wstring& name, ImageData image);
     TextureID CreateBuiltinTexture(const std::string& name, uint32_t width,
         uint32_t height, std::vector<uint8_t> pixels);
     TextureID mPlaceholderTexture = 0;

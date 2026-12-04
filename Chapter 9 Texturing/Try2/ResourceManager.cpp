@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include "ImageIO.h"
 #include "AssetPaths.h"
+#include "SkeletalImport.h"
 
 //--------------------------------------------------------------
 // ID генераторы
@@ -69,6 +70,7 @@ namespace
     {
         Mesh mesh;
         std::vector<MaterialDesc> materials;
+        std::unordered_map<std::wstring, ImageData> embeddedTextures;
     };
 
     DecodedModel DecodeModel(const std::string& path, const ResourceManager::AssetSearch& search, bool bakeNodes, const std::vector<std::string>& selectedNodes)
@@ -97,8 +99,42 @@ namespace
         const auto modelDirectory = modelFile.parent_path();
         const auto extension = modelFile.extension().wstring();
         const bool gltf = _wcsicmp(extension.c_str(), L".gltf") == 0 || _wcsicmp(extension.c_str(), L".glb") == 0;
+        const bool skinned = gltf && std::any_of(scene->mMeshes, scene->mMeshes + scene->mNumMeshes,
+            [](const aiMesh* part) { return part->HasBones(); });
+        auto skeleton = skinned ? std::make_unique<SkeletalImport>(*scene) : nullptr;
+        std::error_code stampError;
+        const auto stamp = std::filesystem::last_write_time(modelFile, stampError);
         const auto resolveMaterialTexture = [&](const aiString& texturePath)
         {
+            if (const auto* embedded = scene->GetEmbeddedTexture(texturePath.C_Str()))
+            {
+                const auto embeddedIndex = std::find(scene->mTextures, scene->mTextures + scene->mNumTextures, embedded) - scene->mTextures;
+                const auto key = L"embedded:" + modelFile.lexically_normal().wstring() + L"#texture-" + std::to_wstring(embeddedIndex) +
+                    L"-" + std::to_wstring(stampError ? 0 : stamp.time_since_epoch().count());
+                if (!result.embeddedTextures.contains(key))
+                {
+                    if (embedded->mHeight == 0)
+                    {
+                        result.embeddedTextures.emplace(key, ImageIO::LoadEncoded(
+                            reinterpret_cast<const uint8_t*>(embedded->pcData), embedded->mWidth));
+                    }
+                    else
+                    {
+                        const size_t pixelCount = size_t(embedded->mWidth) * embedded->mHeight;
+                        std::vector<uint8_t> pixels;
+                        pixels.reserve(pixelCount * 4);
+                        for (size_t index = 0; index < pixelCount; ++index)
+                        {
+                            const auto& pixel = embedded->pcData[index];
+                            pixels.insert(pixels.end(), {pixel.r, pixel.g, pixel.b, pixel.a});
+                        }
+                        auto image = ImageIO::FromRgba8(embedded->mWidth, embedded->mHeight, std::move(pixels));
+                        ImageIO::GenerateMips(image);
+                        result.embeddedTextures.emplace(key, std::move(image));
+                    }
+                }
+                return key;
+            }
             const auto relativePath = std::filesystem::path(std::u8string(
                 reinterpret_cast<const char8_t*>(texturePath.C_Str()), texturePath.length));
             const auto modelPath = modelDirectory / relativePath;
@@ -146,6 +182,21 @@ namespace
                 {
                     base.defaults.metallic = metallic;
                 }
+                aiString mapPath;
+                if (aiMat->GetTexture(aiTextureType_METALNESS, 0, &mapPath) == AI_SUCCESS ||
+                    aiMat->GetTexture(aiTextureType_DIFFUSE_ROUGHNESS, 0, &mapPath) == AI_SUCCESS)
+                {
+                    mat.ormTexture = resolveMaterialTexture(mapPath);
+                }
+                if (aiMat->GetTexture(aiTextureType_EMISSIVE, 0, &mapPath) == AI_SUCCESS)
+                {
+                    mat.emissiveTexture = resolveMaterialTexture(mapPath);
+                }
+                aiColor3D emission;
+                if (aiMat->Get(AI_MATKEY_COLOR_EMISSIVE, emission) == AI_SUCCESS)
+                {
+                    base.defaults.emissiveColor = {emission.r, emission.g, emission.b};
+                }
                 int twoSided = 0;
                 aiMat->Get(AI_MATKEY_TWOSIDED, twoSided);
                 base.twoSided = twoSided != 0;
@@ -182,7 +233,7 @@ namespace
 
         }
 
-        const auto append = [&](const aiMesh* sourceMesh, const aiMatrix4x4& transform, const std::string& nodeName)
+        const auto append = [&](const aiMesh* sourceMesh, const aiMatrix4x4& transform, const std::string& nodeName, const aiNode* node)
         {
             const aiMesh* aMesh = sourceMesh;
             const aiMatrix3x3 tangentTransform(transform);
@@ -233,6 +284,17 @@ namespace
                 mesh.vertices.emplace_back(pos, normal, tangent, uv);
             }
 
+            if (skeleton && node)
+            {
+                const glm::mat4 meshToScene(
+                    transform.a1, transform.b1, transform.c1, transform.d1,
+                    transform.a2, transform.b2, transform.c2, transform.d2,
+                    transform.a3, transform.b3, transform.c3, transform.d3,
+                    transform.a4, transform.b4, transform.c4, transform.d4);
+                skeleton->AddInfluences(*node, *aMesh, meshToScene,
+                    std::span<Vertex>(mesh.vertices).subspan(baseVertex, aMesh->mNumVertices));
+            }
+
             // =========================
             // INDICES
             // =========================
@@ -258,7 +320,7 @@ namespace
                 mesh.submeshes.push_back(std::move(submesh));
             }
         };
-        if (bakeNodes || !selectedNodes.empty())
+        if (skinned || bakeNodes || !selectedNodes.empty())
         {
             std::unordered_set<std::string> foundNodes;
             const auto visit = [&](auto&& self, const aiNode& node, const aiMatrix4x4& parent) -> void
@@ -274,7 +336,7 @@ namespace
                 {
                     for (unsigned int index = 0; index < node.mNumMeshes; ++index)
                     {
-                        append(scene->mMeshes[node.mMeshes[index]], transform, name);
+                        append(scene->mMeshes[node.mMeshes[index]], transform, name, &node);
                     }
                 }
                 for (unsigned int index = 0; index < node.mNumChildren; ++index)
@@ -295,13 +357,17 @@ namespace
         {
             for (unsigned int index = 0; index < scene->mNumMeshes; ++index)
             {
-                append(scene->mMeshes[index], aiMatrix4x4{}, {});
+                append(scene->mMeshes[index], aiMatrix4x4{}, {}, nullptr);
             }
         }
 
         if (mesh.vertices.empty() || mesh.indices.empty())
         {
             throw std::runtime_error(path + ": no triangles in the model");
+        }
+        if (skeleton)
+        {
+            mesh.animation = skeleton->Finish();
         }
         return result;
     }
@@ -381,6 +447,25 @@ struct ResourceManager::LoadingState
                 result.model.mesh.indices.capacity() * sizeof(uint32_t) +
                 result.model.mesh.submeshes.capacity() * sizeof(Mesh::Submesh) +
                 result.model.materials.capacity() * sizeof(MaterialDesc);
+            for (const auto& [name, image] : result.model.embeddedTextures)
+            {
+                result.bytes += image.pixels.capacity() + image.subresources.capacity() * sizeof(ImageSubresource);
+            }
+            if (const auto& animation = result.model.mesh.animation)
+            {
+                result.bytes += animation->nodes.capacity() * sizeof(SkeletonNode) +
+                    animation->bindings.capacity() * sizeof(SkinBinding) +
+                    animation->bindPalette.capacity() * sizeof(SkinMatrix);
+                for (const auto& clip : animation->clips)
+                {
+                    result.bytes += clip.tracks.capacity() * sizeof(AnimationTrack);
+                    for (const auto& track : clip.tracks)
+                    {
+                        result.bytes += (track.translations.capacity() + track.scales.capacity()) * sizeof(AnimationKey<glm::vec3>) +
+                            track.rotations.capacity() * sizeof(AnimationKey<glm::quat>);
+                    }
+                }
+            }
             for (const auto& material : result.model.materials)
                 result.bytes += material.name.capacity() +
                     (material.albedoTexture.capacity() + material.normalTexture.capacity()) * sizeof(wchar_t);
@@ -555,6 +640,11 @@ void ResourceManager::PumpLoading(double maxMilliseconds)
             }
             else
             {
+                size_t embeddedBytes = 0;
+                for (auto& [name, image] : result.model.embeddedTextures)
+                {
+                    embeddedBytes += PublishEmbeddedTexture(name, std::move(image));
+                }
                 std::vector<MaterialID> materials;
                 for (const auto& desc : result.model.materials)
                     materials.push_back(CreateTexturedMaterial(desc));
@@ -578,7 +668,7 @@ void ResourceManager::PumpLoading(double maxMilliseconds)
                 const size_t meshBytes = mesh.vertices.capacity() * sizeof(Vertex) +
                     mesh.indices.capacity() * sizeof(uint32_t) + mesh.submeshes.capacity() * sizeof(Mesh::Submesh);
                 mPendingMeshBytes.emplace(id, meshBytes);
-                loading.ReleaseBytes(result.bytes - meshBytes);
+                loading.ReleaseBytes(result.bytes - meshBytes - embeddedBytes);
             }
             mMeshMaterialOverrides.erase(id);
             mSubmeshMaterialOverrides.erase(id);
@@ -773,6 +863,10 @@ MeshID ResourceManager::LoadMesh(const std::string& path, bool shared, bool bake
         return publish(id);
     }
     auto decoded = DecodeModel(resolved, *mSearch, bakeNodes, nodes);
+    for (auto& [name, image] : decoded.embeddedTextures)
+    {
+        PublishEmbeddedTexture(name, std::move(image));
+    }
     std::vector<MaterialID> materials;
     for (const auto& desc : decoded.materials) materials.push_back(CreateTexturedMaterial(desc));
     for (auto& submesh : decoded.mesh.submeshes)
@@ -1255,10 +1349,41 @@ Material& ResourceManager::GetMaterial(MaterialID id)
 // Texture
 //--------------------------------------------------------------
 
+size_t ResourceManager::PublishEmbeddedTexture(const std::wstring& name, ImageData image)
+{
+    if (mTextureIDsByFilename.contains(name))
+    {
+        return 0;
+    }
+    const size_t bytes = image.pixels.capacity() + image.subresources.capacity() * sizeof(ImageSubresource);
+    const TextureID id = gNextTextureID++;
+    Texture texture;
+    texture.filename = name;
+    texture.name = WideToUtf8(name);
+    texture.imageData = std::move(image);
+    mTextures.emplace(id, std::move(texture));
+    mTextureIDsByFilename.emplace(name, id);
+    mTextureUploads.push_back(id);
+    if (mLoading)
+    {
+        mPendingTextureBytes.emplace(id, bytes);
+    }
+    return bytes;
+}
+
 TextureID ResourceManager::LoadTexture(const std::wstring& filename)
 {
     if (filename.empty())
         throw std::invalid_argument("Texture filename is empty");
+    if (filename.starts_with(L"embedded:"))
+    {
+        const auto texture = mTextureIDsByFilename.find(filename);
+        if (texture == mTextureIDsByFilename.end())
+        {
+            throw std::runtime_error("Embedded texture is not available: " + WideToUtf8(filename));
+        }
+        return texture->second;
+    }
     const std::wstring resolvedFilename = filename.starts_with(L"uid:") || ProjectAssets::IsResource(filename)
         ? ResolveTextureAsset(WideToUtf8(filename)).wstring() : ResolveTexturePath(filename, *mSearch);
     auto cached = mTextureIDsByFilename.find(resolvedFilename);

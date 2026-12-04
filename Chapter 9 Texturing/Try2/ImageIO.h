@@ -30,6 +30,8 @@ namespace ImageIO
     // Throws std::runtime_error with the file name and reason on failure.
     ImageData Load(const std::filesystem::path& path, const LoadOptions& options = {});
 
+    ImageData LoadEncoded(const uint8_t* bytes, size_t count);
+
     // Replaces the mip chain of a single 2D image with a full chain built from mip 0.
     // Supports 8-bit UNORM/SRGB formats with 1 or 4 channels; SRGB is filtered in linear space.
     // Throws std::invalid_argument for unsupported images.

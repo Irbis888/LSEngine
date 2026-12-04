@@ -12,6 +12,7 @@
 #include <SceneSerializer.h>
 #include <ScriptSystem.h>
 #include <Editor/EditorPlayWindow.h>
+#include <Editor/EditorSceneIO.h>
 #include <imgui_internal.h>
 #include <d3d12sdklayers.h>
 #include <fstream>
@@ -98,6 +99,11 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
     if (materialTest)
     {
         CheckMaterials(engine, renderer);
+        return;
+    }
+    if (preview && GetEnvironmentVariableW(L"LSENGINE_TEST_ANIMATION", nullptr, 0) != 0)
+    {
+        CheckAnimation(engine, renderer);
         return;
     }
     if (preview)
@@ -464,6 +470,200 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
         std::cout << "EDITOR_SMOKE_PASS: docking, viewport, MRT depth picking, empty/background, stale selection/deletion/scene, resize retirement, Cyrillic, separate Play; layout=" << EditorLayout::SettingsDirectory() << std::endl;
         PostQuitMessage(0);
         stage = 10;
+    }
+}
+
+void EditorValidation::CheckAnimation(Engine& engine, D3DRenderAdapter& renderer)
+{
+    auto& registry = engine.GetRegistry();
+    auto& editor = *Editor_GetContext();
+    const auto idleEntity = Find(registry, "Zak - Idle");
+    const auto walkEntity = Find(registry, "Zak - Walk");
+    auto& idle = registry.get<AnimationComponent>(idleEntity);
+    auto& walk = registry.get<AnimationComponent>(walkEntity);
+    const auto meshID = registry.get<MeshComponent>(idleEntity).meshID;
+    Check(meshID == registry.get<MeshComponent>(walkEntity).meshID, "Animation instances did not share the mesh asset");
+    const auto& mesh = engine.GetResources().GetMesh(meshID);
+    Check(mesh.state != ResourceState::Failed, mesh.error.c_str());
+    if (mesh.state != ResourceState::Ready || idle.palette.empty() || walk.palette.empty())
+    {
+        return;
+    }
+
+    const auto textureID = engine.GetResources().GetMaterial(mesh.submeshes.front().material).parameters.albedo;
+    Check(textureID != 0, "GLB did not retain the Base Color material");
+    const auto& texture = engine.GetResources().GetTexture(textureID);
+    Check(texture.state != ResourceState::Failed, texture.error.c_str());
+    if (texture.state != ResourceState::Ready)
+    {
+        return;
+    }
+    const auto& skeleton = *mesh.animation;
+    const auto differs = [](const AnimationComponent& left, const AnimationComponent& right)
+    {
+        for (size_t index = 0; index < left.palette.size(); ++index)
+        {
+            if (left.palette[index].transform != right.palette[index].transform)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    if (engine.IsStandalone())
+    {
+        if (idle.time <= 0.0 || walk.time <= 0.0)
+        {
+            return;
+        }
+        Check(engine.IsPlaying() && differs(idle, walk), "Standalone did not animate the two instances");
+        Check(renderer.mGeometries.contains(meshID), "Standalone skinning did not upload the mesh");
+        CheckDebugLayer(renderer);
+        std::cout << "SKELETAL_STANDALONE_PASS" << std::endl;
+        PostQuitMessage(0);
+        return;
+    }
+    switch (stage)
+    {
+    case 0:
+    {
+        Check(!engine.IsPlaying() && idle.time == 0.0 && walk.time == 0.0, "Edit scene did not begin at clip start");
+        Check(idle.settings.clip == "Idle" && walk.settings.clip == "Walk", "Clip selection did not load");
+        Check(skeleton.FindClip("Run") && skeleton.FindClip("Dagger Attack"), "Named clips were lost in import");
+        Check(mesh.submeshes.size() == 16 && mesh.GetVertices().front().JointWeights.x > 0.99f,
+            "GLB did not retain the weighted character parts");
+        Check(differs(idle, walk), "Two clips sampled the same pose");
+        Check(renderer.mGeometries.contains(meshID), "Animated mesh did not draw");
+        wchar_t fixturePath[4096]{};
+        if (GetEnvironmentVariableW(L"LSENGINE_TEST_TRANSFORMED_SKIN", fixturePath, 4096))
+        {
+            const auto fixtureID = engine.GetResources().LoadMesh(AssetPaths::ToUtf8(fixturePath), true, true);
+            const auto& fixture = engine.GetResources().GetMesh(fixtureID);
+            Check(fixture.state != ResourceState::Failed, fixture.error.c_str());
+            if (!fixture.animation)
+            {
+                return;
+            }
+            Check(fixture.submeshes.size() == 2, "Fixture lost a skinned part");
+            const auto& rig = *fixture.animation;
+            std::vector<glm::mat4> globals;
+            std::vector<SkinMatrix> animated;
+            rig.Evaluate(rig.FindClip("Move"), 1.0, globals, animated);
+            unsigned compared = 0;
+            for (const auto& vertex : fixture.GetVertices())
+            {
+                const auto joint = vertex.JointIndices.x;
+                const auto position = glm::vec4(vertex.Position, 1.0f);
+                const auto bind = rig.bindPalette[joint].transform * position;
+                const auto atEnd = animated[joint].transform * position;
+                const auto offset = position.x < 0.0f ? glm::vec3(1.5f, 0.0f, 0.0f) : glm::vec3(0.0f);
+                Check(glm::length(glm::vec3(bind - position)) < 0.0001f &&
+                    glm::length(glm::vec3(atEnd - position) - offset) < 0.0001f,
+                    "Part transform or intermediate node produced an incorrect skin matrix");
+                ++compared;
+            }
+            Check(compared == 6, "Fixture geometry was not checked");
+            std::cout << "SKELETAL_TRANSFORMED_PARTS_PASS" << std::endl;
+        }
+        entt::registry testRegistry;
+        const auto instance = testRegistry.create();
+        testRegistry.emplace<MeshComponent>(instance).meshID = meshID;
+        auto& looping = testRegistry.emplace<AnimationComponent>(instance);
+        looping.settings.clip = "Walk";
+        looping.Play();
+        AnimationSystem testSystem(engine.GetResources(), engine.GetJobs());
+        testSystem.Update(testRegistry, 0.0f, false);
+        const auto duration = skeleton.FindClip("Walk")->duration;
+        testSystem.Update(testRegistry, static_cast<float>(duration * 7.0 + 0.25), false);
+        Check(std::abs(looping.time - 0.25) < 0.0001, "Large delta did not wrap the clip");
+        const auto folder = std::filesystem::temp_directory_path() / ("LSAnimationPrefab-" + std::to_string(GetCurrentProcessId()));
+        std::filesystem::create_directories(folder);
+        const auto prefab = folder / "Zak.json";
+        SceneSerializer::SavePrefab(registry, walkEntity, prefab, engine.GetAssetRoot());
+        const auto saved = SceneSerializer::ReadPrefab(prefab, "Zak");
+        Check(saved.animation && saved.animation->clip == "Walk" && saved.animation->loop &&
+            saved.animation->playOnStart && saved.animation->speed == 1.0f, "Prefab lost its animation settings");
+        Editor_SelectEntity(editor, walkEntity);
+        walk.SelectClip("Run");
+        walk.Pause();
+        walk.Seek(0.35);
+        stage = 21;
+        break;
+    }
+    case 21:
+        Check(walk.time == 0.35 && idle.time == 0.0 && differs(idle, walk), "Scrubbing changed the other instance");
+        walk.Play();
+        stage = 22;
+        break;
+    case 22:
+        if (walk.time == 0.35)
+        {
+            return;
+        }
+        walk.Stop();
+        stage = 23;
+        break;
+    case 23:
+        Check(walk.time == 0.0 && walk.playback == AnimationPlayback::Stopped, "Stop did not seek to zero");
+        walk.SelectClip("Dagger Attack");
+        walk.settings.loop = false;
+        walk.settings.speed = 16.0f;
+        stage = 24;
+        break;
+    case 24:
+        if (walk.playback != AnimationPlayback::Finished)
+        {
+            return;
+        }
+        Check(walk.time == skeleton.FindClip("Dagger Attack")->duration && idle.time == 0.0,
+            "One-shot did not hold the final pose");
+        stage = 25;
+        break;
+    case 25:
+        Check(walk.time == skeleton.FindClip("Dagger Attack")->duration, "One-shot resumed unexpectedly");
+        walk.settings.clip = "Walk";
+        walk.settings.loop = true;
+        walk.settings.speed = 1.0f;
+        EditorSceneIO::BeginPlay(editor);
+        Check(engine.IsPlaying(), "Editor Play failed");
+        stage = 26;
+        break;
+    case 26:
+        if (idle.time <= 0.0 || walk.time <= 0.0)
+        {
+            return;
+        }
+        Check(differs(idle, walk), "Play on Start did not animate independent poses");
+        EditorSceneIO::EndPlay(editor);
+        Check(!engine.IsPlaying(), "Editor Stop failed");
+        stage = 27;
+        break;
+    case 27:
+        Check(idle.settings.clip == "Idle" && walk.settings.clip == "Walk" &&
+            idle.time == 0.0 && walk.time == 0.0 && walk.settings.loop,
+            "Restored scene did not keep settings and discard playback state");
+        idle.Play();
+        walk.Play();
+        output = std::filesystem::temp_directory_path() / ("LSAnimationCheck-" + std::to_string(GetCurrentProcessId()));
+        std::filesystem::create_directories(output);
+        stage = 28;
+        break;
+    case 28:
+        if (++frames < 25)
+        {
+            return;
+        }
+        CheckDebugLayer(renderer);
+        std::cout << "SKELETAL_ANIMATION_PASS clips=" << skeleton.clips.size()
+            << " submeshes=" << mesh.submeshes.size()
+            << " independent preview, Run, pause/seek, Stop, one-shot, Play on Start and restore; "
+            << AssetPaths::ToUtf8(output / "editor.bmp") << std::endl;
+        stage = 1; // Capture after the overlay using the existing preview path.
+        break;
+    case 1:
+        PostQuitMessage(0);
+        stage = 10;
+        break;
     }
 }
 

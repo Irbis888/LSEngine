@@ -31,6 +31,7 @@ namespace EditorProject
     void NewScene(EditorContext& ctx);
     void OpenSceneWithDialog(EditorContext& ctx);
     void SaveSceneAsWithDialog(EditorContext& ctx);
+    void SavePrefabWithDialog(EditorContext& ctx, entt::entity entity);
     void SetCurrentSceneAsStartup(EditorContext& ctx);
     // Scene files of the active project (Scenes/** and Games/*/Scenes/**), project-relative.
     std::vector<std::string> ListScenes(EditorContext& ctx);

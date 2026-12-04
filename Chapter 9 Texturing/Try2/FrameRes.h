@@ -6,6 +6,8 @@
 #include <cstring>
 #include <stdexcept>
 #include "d3dUtils.h"
+#include "Animation.h"
+#include <unordered_map>
 
 using Microsoft::WRL::ComPtr;
 
@@ -154,6 +156,15 @@ public:
     std::unique_ptr<UploadBuffer<PassConstants>> PassCB;
     std::unique_ptr<UploadBuffer<ObjectConstants>> ObjectCB;
     std::unique_ptr<UploadBuffer<MaterialConstants>> MaterialCB;
+
+    struct SkinPage
+    {
+        std::unique_ptr<UploadBuffer<SkinMatrix>> buffer;
+        UINT capacity = 0;
+        UINT used = 0;
+    };
+    std::vector<SkinPage> SkinPages;
+    std::unordered_map<const SkinMatrix*, D3D12_GPU_VIRTUAL_ADDRESS> SkinAddresses;
 
     // GPU synchronization
     UINT64 Fence = 0;

@@ -297,6 +297,27 @@ void EditorProject::SaveSceneAsWithDialog(EditorContext& ctx)
     if (ctx.statusMessage.rfind("Saved", 0) == 0) ctx.engine->SetScenePath(relative);
 }
 
+void EditorProject::SavePrefabWithDialog(EditorContext& ctx, entt::entity entity)
+{
+    const auto& root = ctx.engine->GetAssetRoot();
+    const auto file = PickSaveFile(L"Save entity as prefab", root / L"Prefabs",
+        L"Prefab.json", L"Prefab (*.json)", L"*.json", L"json");
+    if (file.empty())
+    {
+        return;
+    }
+    try
+    {
+        const auto relative = AssetPaths::PrefabPath(root, AssetPaths::ToUtf8(file));
+        SceneSerializer::SavePrefab(*ctx.registry, entity, root / AssetPaths::FromUtf8(relative), root);
+        ctx.statusMessage = "Saved prefab: " + relative;
+    }
+    catch (const std::exception& error)
+    {
+        ctx.statusMessage = std::string("Saving the prefab failed: ") + error.what();
+    }
+}
+
 void EditorProject::SetCurrentSceneAsStartup(EditorContext& ctx)
 {
     if (!ctx.engine || ctx.engine->GetProject().file.empty() || ctx.engine->GetScenePath().empty()) return;

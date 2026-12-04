@@ -96,6 +96,17 @@ namespace
                     CheckMaterialLayout(*reflectedBuffer);
                 }
             }
+            else if (!pixel && binding.Type == D3D_SIT_CBUFFER && binding.BindPoint == 4)
+            {
+                D3D12_SHADER_BUFFER_DESC buffer{};
+                auto* reflectedBuffer = reflection->GetConstantBufferByName(binding.Name);
+                ThrowIfFailed(reflectedBuffer->GetDesc(&buffer));
+                compatible = std::string_view(binding.Name) == "Skinning" && buffer.Size == 16;
+            }
+            else if (!pixel && binding.Type == D3D_SIT_STRUCTURED && binding.BindPoint == 4)
+            {
+                compatible = std::string_view(binding.Name) == "SkinPalette";
+            }
             else if (pixel && binding.Type == D3D_SIT_TEXTURE)
             {
                 compatible = binding.BindPoint < 4 && binding.Dimension == D3D_SRV_DIMENSION_TEXTURE2D &&
@@ -108,7 +119,9 @@ namespace
 
             if (!compatible || binding.Space != 0 || binding.BindCount != 1)
             {
-                throw std::runtime_error(std::string("Surface shader has an incompatible binding: ") + binding.Name);
+                throw std::runtime_error(std::string("Surface shader has an incompatible binding: ") + binding.Name +
+                    " (type " + std::to_string(binding.Type) + ", register " + std::to_string(binding.BindPoint) +
+                    ", space " + std::to_string(binding.Space) + ")");
             }
         }
 
@@ -121,11 +134,14 @@ namespace
                 const std::string_view semantic(parameter.SemanticName);
                 const bool vector = semantic == "POSITION" || semantic == "NORMAL" || semantic == "TANGENT";
                 const bool uv = semantic == "TEXCOORD";
-                if ((!vector && !uv) || parameter.SemanticIndex != 0 ||
-                    parameter.ComponentType != D3D_REGISTER_COMPONENT_FLOAT32 ||
-                    parameter.Mask != (uv ? 3 : 7))
+                const bool joints = semantic == "BLENDINDICES";
+                const bool weights = semantic == "BLENDWEIGHT";
+                const auto expectedType = joints ? D3D_REGISTER_COMPONENT_UINT32 : D3D_REGISTER_COMPONENT_FLOAT32;
+                const BYTE expectedMask = uv ? 3 : (joints || weights ? 15 : 7);
+                if ((!vector && !uv && !joints && !weights) || parameter.SemanticIndex != 0 ||
+                    parameter.ComponentType != expectedType || parameter.Mask != expectedMask)
                 {
-                    throw std::runtime_error("Surface vertex shader expects POSITION/NORMAL/TANGENT float3 and TEXCOORD float2");
+                    throw std::runtime_error("Surface vertex shader has an incompatible vertex input: " + std::string(semantic));
                 }
             }
             return;

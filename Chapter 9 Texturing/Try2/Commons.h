@@ -6,6 +6,7 @@
 #endif
 
 
+#include <span>
 #include <string>
 #include <vector>
 #include <memory>
@@ -20,6 +21,8 @@
 #include <tracy/Tracy.hpp>
 
 #include "PhysicsCommons.h"
+
+struct SkinMatrix;
 
 using MeshID = uint32_t;
 using MaterialID = uint32_t;
@@ -243,6 +246,7 @@ public:
         int32_t baseVertex
     ) = 0;
 
+    virtual void SetSkinPalette(std::span<const SkinMatrix>) {}
     virtual void DrawMesh(MeshID meshId) = 0;
     virtual void DrawMeshWithMaterial(MeshID meshId, MaterialID material)
     {
