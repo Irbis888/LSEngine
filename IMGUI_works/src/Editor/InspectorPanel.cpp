@@ -324,6 +324,7 @@ namespace
             OfferComponent<MaterialComponent>(registry, entity, filter, "Material");
             OfferComponent<RenderOrderComponent>(registry, entity, filter, "Render Order");
             OfferComponent<CameraComponent>(registry, entity, filter, "Camera");
+            OfferComponent<AmbientLightComponent>(registry, entity, filter, "Ambient Light");
             OfferComponent<DirectionalLightComponent>(registry, entity, filter, "Directional Light");
             OfferComponent<PointLightComponent>(registry, entity, filter, "Point Light");
             OfferComponent<SpotLightComponent>(registry, entity, filter, "Spot Light");
@@ -422,6 +423,17 @@ static void DrawInspectorPanel(EditorContext& ctx)
         ImGui::DragFloat("Field of view (radians)", &camera->fov, 0.01f, 0.1f, 2.9f);
         ImGui::DragFloat("Near plane", &camera->nearZ, 0.01f, 0.001f, std::max(0.001f, camera->farZ - 0.001f));
         ImGui::DragFloat("Far plane", &camera->farZ, 1.0f, camera->nearZ + 0.001f, 100000.0f);
+    }
+
+    if (auto* ambient = ctx.registry->try_get<AmbientLightComponent>(entity);
+        ambient && ImGui::CollapsingHeader("Ambient Light", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        ImGui::PushID("Ambient Light");
+        ImGui::Checkbox("Enabled", &ambient->enabled);
+        ImGui::ColorEdit3("Color", &ambient->color.x);
+        ImGui::DragFloat("Intensity", &ambient->intensity, 0.01f, 0.0f, 10.0f, "%.2f",
+            ImGuiSliderFlags_AlwaysClamp);
+        ImGui::PopID();
     }
 
     if (ctx.registry->all_of<DirectionalLightComponent>(entity))

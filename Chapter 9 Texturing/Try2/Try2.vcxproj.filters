@@ -504,6 +504,9 @@
   <ItemGroup>
     <ClCompile Include="D3DSurfaceMaterials.cpp"><Filter>Graphics</Filter></ClCompile>
     <Text Include="Shaders\Surface.hlsli"><Filter>Shaders</Filter></Text>
+    <Text Include="Shaders\Sky.hlsl">
+      <Filter>Shaders</Filter>
+    </Text>
     <Text Include="Shaders\SurfaceOutput.hlsli"><Filter>Shaders</Filter></Text>
     <Text Include="Shaders\Unlit.hlsl"><Filter>Shaders</Filter></Text>
   </ItemGroup>

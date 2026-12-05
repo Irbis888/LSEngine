@@ -31,6 +31,7 @@ public:
         bool hasMaterialComponent = false;
         std::optional<RenderOrderComponent> renderOrder;
         std::optional<CameraComponent> camera;
+        std::optional<AmbientLightComponent> ambientLight;
         std::optional<DirectionalLightComponent> directionalLight;
         std::optional<PointLightComponent> pointLight;
         std::optional<SpotLightComponent> spotLight;

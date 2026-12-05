@@ -349,6 +349,7 @@
   <ItemGroup>
     <ClCompile Include="D3DSurfaceMaterials.cpp" />
     <Text Include="Shaders\Surface.hlsli" />
+    <Text Include="Shaders\Sky.hlsl" />
     <Text Include="Shaders\SurfaceOutput.hlsli" />
     <Text Include="Shaders\Unlit.hlsl" />
   </ItemGroup>

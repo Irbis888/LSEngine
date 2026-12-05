@@ -22,6 +22,10 @@ static std::string EntityLabel(entt::registry& reg, entt::entity entity)
 
     if (reg.all_of<CameraComponent>(entity))
         return "Camera";
+    if (reg.all_of<AmbientLightComponent>(entity))
+    {
+        return "Ambient Light";
+    }
     if (reg.all_of<DirectionalLightComponent>(entity))
         return "Directional Light";
     if (reg.all_of<PointLightComponent>(entity))
@@ -49,6 +53,7 @@ static void CollectEntities(entt::registry& reg, std::vector<entt::entity>& out)
     addView(reg.view<TransformComponent>());
     addView(reg.view<MeshComponent>());
     addView(reg.view<CameraComponent>());
+    addView(reg.view<AmbientLightComponent>());
     addView(reg.view<DirectionalLightComponent>());
     addView(reg.view<PointLightComponent>());
     addView(reg.view<SpotLightComponent>());

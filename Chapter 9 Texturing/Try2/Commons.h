@@ -115,6 +115,13 @@ struct CameraComponent
     glm::mat4 projMatrix;
 };
 
+struct AmbientLightComponent
+{
+    glm::vec3 color{1.0f};
+    float intensity = 0.25f;
+    bool enabled = true;
+};
+
 struct DirectionalLightComponent
 {
     glm::vec3 color = glm::vec3(1.0f);

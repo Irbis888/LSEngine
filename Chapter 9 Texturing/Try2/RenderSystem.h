@@ -34,6 +34,20 @@ public:
             break;
         }
         SceneLightData lights;
+        glm::vec3 ambient(0.0f);
+        bool hasAmbient = false;
+        reg.view<AmbientLightComponent>().each([&](const AmbientLightComponent& component)
+        {
+            hasAmbient = true;
+            if (component.enabled)
+            {
+                ambient += component.color * component.intensity;
+            }
+        });
+        if (hasAmbient)
+        {
+            lights.ambient = glm::vec4(ambient, 1.0f);
+        }
         reg.view<TransformComponent, DirectionalLightComponent>().each([&lights](const TransformComponent& transform, const DirectionalLightComponent& light)
             {
                 if (!light.enabled || lights.directionalLights.size() >= RenderDirectionalLightCount)

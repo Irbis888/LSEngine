@@ -618,6 +618,25 @@ namespace
         return camera;
     }
 
+    json AmbientLightToJson(const AmbientLightComponent& light)
+    {
+        return {{"color", Vec3ToJson(light.color)}, {"intensity", light.intensity}, {"enabled", light.enabled}};
+    }
+
+    AmbientLightComponent AmbientLightFromJson(const json& value)
+    {
+        AmbientLightComponent light;
+        light.color = JsonToVec3(value.value("color", json::array()), light.color);
+        light.intensity = value.value("intensity", light.intensity);
+        light.enabled = value.value("enabled", light.enabled);
+        if (!std::isfinite(light.intensity) || light.intensity < 0.0f ||
+            !std::isfinite(light.color.x) || !std::isfinite(light.color.y) || !std::isfinite(light.color.z))
+        {
+            throw std::runtime_error("Ambient light requires a finite color and nonnegative intensity");
+        }
+        return light;
+    }
+
     json DirectionalLightToJson(const DirectionalLightComponent& light)
     {
         return json{
@@ -830,6 +849,10 @@ namespace
         }
         if (value.contains("mesh")) entity.mesh = ReadMesh(value.at("mesh"), entity.tag);
         if (value.contains("camera")) entity.camera = JsonToCamera(value.at("camera"));
+        if (value.contains("ambientLight"))
+        {
+            entity.ambientLight = AmbientLightFromJson(value.at("ambientLight"));
+        }
         if (value.contains("directionalLight")) entity.directionalLight = JsonToDirectionalLight(value.at("directionalLight"));
         // Migrate legacy scenes once; explicit rotation always takes precedence.
         if (entity.directionalLight && value.at("directionalLight").contains("direction") &&
@@ -913,6 +936,11 @@ namespace
         if (const auto* camera = registry.try_get<CameraComponent>(entity))
         {
             serializedEntity["camera"] = CameraToJson(*camera);
+        }
+
+        if (const auto* light = registry.try_get<AmbientLightComponent>(entity))
+        {
+            serializedEntity["ambientLight"] = AmbientLightToJson(*light);
         }
 
         if (const auto* light = registry.try_get<DirectionalLightComponent>(entity))
@@ -1026,7 +1054,13 @@ try
     // A scene can put its camera last. Publish camera and lights before mesh
     // batches, so progressive rendering has a valid view from the first batch.
     const auto priority = [](const EntityDescription& entity)
-    { return entity.camera ? 0 : (entity.directionalLight || entity.pointLight || entity.spotLight ? 1 : 2); };
+    {
+        if (entity.camera)
+        {
+            return 0;
+        }
+        return entity.ambientLight || entity.directionalLight || entity.pointLight || entity.spotLight ? 1 : 2;
+    };
     std::stable_sort(data.entities.begin(), data.entities.end(), [&](const auto& a, const auto& b)
         { return priority(a) < priority(b); });
     return data; // The large JSON tree is destroyed on the reading worker.
@@ -1107,6 +1141,10 @@ void SceneSerializer::Instantiate(entt::registry& registry, entt::entity entity,
         registry.emplace<MaterialComponent>(entity, std::move(component));
     }
     if (description.camera) registry.emplace<CameraComponent>(entity, *description.camera);
+    if (description.ambientLight)
+    {
+        registry.emplace<AmbientLightComponent>(entity, *description.ambientLight);
+    }
     if (description.directionalLight) registry.emplace<DirectionalLightComponent>(entity, *description.directionalLight);
     if (description.pointLight) registry.emplace<PointLightComponent>(entity, *description.pointLight);
     if (description.spotLight) registry.emplace<SpotLightComponent>(entity, *description.spotLight);
