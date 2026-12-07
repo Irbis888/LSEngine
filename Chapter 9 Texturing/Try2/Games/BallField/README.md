@@ -18,8 +18,10 @@ on the board behind the north border and in the console.
 
 **In-game UI.** The HUD labels both players, the ball and both goals. **Q / E** change
 the camera angle during play. Open **Pause → Settings** to change the camera angle
-and field of view while the match is paused. Use the mouse or **Tab** and **Enter**
-in the menus. On resume, press movement keys again.
+and field of view while the match is paused. **Esc** or **Space** opens Pause from
+the HUD. In menus, use **Tab / Shift+Tab** or **↓ / ↑** to move the visible focus,
+**Enter / Space** to activate the focused button, and **Esc** to go back. Closing a
+menu returns focus to the button that opened it. On resume, press movement keys again.
 
 Use **Pause → Settings → Language** to switch between English and Russian during
 the match. The HUD, menus and world labels update immediately. English is selected

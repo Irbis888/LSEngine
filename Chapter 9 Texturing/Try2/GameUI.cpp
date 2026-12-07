@@ -35,7 +35,7 @@ GameUI::GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer)
         mSubscriptions.clear();
         mScreens.clear();
         mMarkers.clear();
-        mStack.push_back(&mScreens["hud"]);
+        mStack.push_back({&mScreens["hud"]});
     }
 
     const auto bindings = renderer.GetImGuiBindings();
@@ -213,6 +213,10 @@ void GameUI::Load(const std::filesystem::path& path)
         {
             for (auto& widget : panel.widgets)
             {
+                if (!widget.action.empty())
+                {
+                    screen.focusOrder.push_back(&widget);
+                }
                 if (widget.binding.empty())
                 {
                     continue;
@@ -240,7 +244,7 @@ void GameUI::Load(const std::filesystem::path& path)
         auto label = readText(marker.value("text", nlohmann::json{}), tag);
         mMarkers.push_back({tag, std::move(label), marker.at("height").get<float>()});
     }
-    mStack.push_back(&mScreens.at("hud"));
+    mStack.push_back({&mScreens.at("hud")});
 }
 
 const std::string& GameUI::LocalizedText::Get(bool russianSelected) const
@@ -322,18 +326,22 @@ void GameUI::Activate(const std::string& action)
     if (action.starts_with("push:"))
     {
         const auto& nextScreen = mScreens.at(action.substr(5));
-        if (std::find(mStack.begin(), mStack.end(), &nextScreen) == mStack.end())
+        const auto alreadyOpen = std::find_if(mStack.begin(), mStack.end(), [&](const ScreenEntry& entry)
         {
-            mStack.push_back(&nextScreen);
+            return entry.screen == &nextScreen;
+        });
+        if (alreadyOpen == mStack.end())
+        {
+            mStack.push_back({&nextScreen});
             mButtons.clear();
-            mFocusedButton.clear();
+            mPressedButton.reset();
         }
     }
     else if (action == "back" && IsModal())
     {
         mStack.pop_back();
         mButtons.clear();
-        mFocusedButton.clear();
+        mPressedButton.reset();
     }
     else if (action == "orbit")
     {
@@ -359,7 +367,7 @@ bool GameUI::RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinate
 {
     if (message == WM_KILLFOCUS || message == WM_CAPTURECHANGED)
     {
-        mPressedButton.clear();
+        mPressedButton.reset();
         mPointer = {-1, -1};
         if (message == WM_KILLFOCUS && GetCapture() == window)
         {
@@ -371,7 +379,7 @@ bool GameUI::RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinate
     if (message == WM_SIZE)
     {
         mButtons.clear();
-        mPressedButton.clear();
+        mPressedButton.reset();
         if (GetCapture() == window)
         {
             ReleaseCapture();
@@ -382,6 +390,9 @@ bool GameUI::RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinate
     const bool wasModal = IsModal();
     if (message >= WM_KEYFIRST && message <= WM_KEYLAST)
     {
+        const bool navigate = key == VK_TAB || (wasModal && (key == VK_UP || key == VK_DOWN));
+        // The red player uses Enter to sprint while the HUD is active.
+        const bool activate = key == VK_SPACE || (wasModal && key == VK_RETURN);
         if (message == WM_KEYDOWN && !(coordinates & 0x40000000))
         {
             if (key == VK_ESCAPE)
@@ -405,21 +416,22 @@ bool GameUI::RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinate
                 gameInput = {};
                 return true;
             }
-            if (wasModal && !mButtons.empty() && (key == VK_TAB || key == VK_RETURN || key == VK_SPACE))
+            if (navigate || activate)
             {
-                const auto focused = std::find_if(mButtons.begin(), mButtons.end(), [&](const Button& button)
+                auto& entry = mStack.back();
+                const auto count = entry.screen->focusOrder.size();
+                if (navigate && count > 0)
                 {
-                    return button.id == mFocusedButton;
-                });
-                if (key == VK_TAB)
-                {
-                    const auto next = focused == mButtons.end() ? mButtons.begin() : std::next(focused);
-                    mFocusedButton = (next == mButtons.end() ? mButtons.front() : *next).id;
+                    const bool backwards = key == VK_UP || (key == VK_TAB && GetKeyState(VK_SHIFT) < 0);
+                    entry.focusIndex = (entry.focusIndex + (backwards ? count - 1 : 1)) % count;
                 }
-                else if (focused != mButtons.end())
+                else if (activate && count > 0)
                 {
-                    const auto action = focused->action;
-                    Activate(action);
+                    if (GetCapture() == window)
+                    {
+                        ReleaseCapture();
+                    }
+                    Activate(entry.screen->focusOrder[entry.focusIndex]->action);
                     if (wasModal != IsModal())
                     {
                         gameInput = {};
@@ -433,7 +445,7 @@ bool GameUI::RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinate
                 return true;
             }
         }
-        return wasModal || key == VK_ESCAPE || key == 'Q' || key == 'E' ||
+        return wasModal || navigate || activate || key == VK_ESCAPE || key == 'Q' || key == 'E' ||
             (message == WM_KEYUP && (key >= 256 || !gameInput.keys[key]));
     }
 
@@ -446,24 +458,25 @@ bool GameUI::RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinate
             {
                 if (button.bounds.Contains(mPointer))
                 {
-                    mPressedButton = button.id;
+                    mPressedButton = button.focusIndex;
+                    mStack.back().focusIndex = button.focusIndex;
                     SetCapture(window);
                     return true;
                 }
             }
         }
-        else if (message == WM_LBUTTONUP && !mPressedButton.empty())
+        else if (message == WM_LBUTTONUP && mPressedButton)
         {
             const auto clicked = std::find_if(mButtons.begin(), mButtons.end(), [&](const Button& button)
             {
-                return button.id == mPressedButton && button.bounds.Contains(mPointer);
+                return button.focusIndex == *mPressedButton && button.bounds.Contains(mPointer);
             });
             if (clicked != mButtons.end())
             {
-                const auto action = clicked->action;
-                Activate(action);
+                const auto* screen = mStack.back().screen;
+                Activate(screen->focusOrder[clicked->focusIndex]->action);
             }
-            mPressedButton.clear();
+            mPressedButton.reset();
             ReleaseCapture();
             if (wasModal != IsModal())
             {
@@ -597,13 +610,15 @@ void GameUI::Draw(Engine& engine, int width, int height)
         DrawMarkers(draw, engine, size, scale);
     }
 
-    for (const auto* screen : mStack)
+    for (const auto& entry : mStack)
     {
-        if (screen != mStack.front())
+        if (&entry != &mStack.front())
         {
             draw.AddRectFilled({0, 0}, size, IM_COL32(4, 10, 15, 135));
         }
-        for (const auto& panel : screen->panels)
+        const bool active = &entry == &mStack.back();
+        size_t focusIndex = 0;
+        for (const auto& panel : entry.screen->panels)
         {
             const float panelWidth = panel.width * scale;
             const float panelHeight = (RowHeight * panel.widgets.size() + 2 * Padding) * scale;
@@ -628,14 +643,19 @@ void GameUI::Draw(Engine& engine, int width, int height)
                     {topLeft.x + panelWidth - gap, row + (RowHeight - 3) * scale}};
                 if (!widget.action.empty())
                 {
-                    const bool active = screen == mStack.back();
-                    const bool highlighted = active && (bounds.Contains(mPointer) || widget.id == mFocusedButton);
+                    const bool focused = active && focusIndex == entry.focusIndex;
+                    const bool hovered = active && bounds.Contains(mPointer);
                     draw.AddRectFilled(bounds.min, bounds.max,
-                        highlighted ? IM_COL32(45, 98, 91, 255) : IM_COL32(31, 53, 63, 255), 4 * scale);
+                        hovered || focused ? IM_COL32(45, 98, 91, 255) : IM_COL32(31, 53, 63, 255), 4 * scale);
+                    if (focused)
+                    {
+                        draw.AddRect(bounds.min, bounds.max, AccentColor, 4 * scale, 2 * scale);
+                    }
                     if (active)
                     {
-                        mButtons.push_back({bounds, widget.id, widget.action});
+                        mButtons.push_back({bounds, focusIndex});
                     }
+                    ++focusIndex;
                 }
 
                 const ImVec4 clip{bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y};

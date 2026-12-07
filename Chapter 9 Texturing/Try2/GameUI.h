@@ -57,6 +57,13 @@ private:
     struct Screen
     {
         std::vector<Panel> panels;
+        std::vector<const Widget*> focusOrder;
+    };
+
+    struct ScreenEntry
+    {
+        const Screen* screen = nullptr;
+        size_t focusIndex = 0;
     };
 
     struct Marker
@@ -75,8 +82,7 @@ private:
     struct Button
     {
         Bounds bounds;
-        std::string id;
-        std::string action;
+        size_t focusIndex = 0;
     };
 
     void Load(const std::filesystem::path& path);
@@ -95,7 +101,7 @@ private:
     ImGuiContext* mDrawContext = nullptr;
     std::map<std::string, Screen> mScreens;
     std::vector<Marker> mMarkers;
-    std::vector<const Screen*> mStack;
+    std::vector<ScreenEntry> mStack;
     std::map<std::string, Value, std::less<>> mValues;
     std::map<std::string, LocalizedText, std::less<>> mStrings;
     std::vector<entt::scoped_connection> mSubscriptions;
@@ -103,8 +109,7 @@ private:
     std::string mDiagnostic;
     std::vector<Button> mButtons;
     ImVec2 mPointer{-1, -1};
-    std::string mPressedButton;
-    std::string mFocusedButton;
+    std::optional<size_t> mPressedButton;
     bool mRussianSelected = false;
     bool mCameraDirty = true;
     int mCameraAngle = 0;
