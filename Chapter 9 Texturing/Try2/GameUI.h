@@ -17,7 +17,7 @@ public:
     bool RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinates, InputState& gameInput);
     void Publish(std::string_view key, std::string value);
     void ApplyCamera(Engine& engine);
-    void PollHotReload();
+    void Tick(bool hotReloadEnabled);
     void Draw(Engine& engine, int width, int height);
 
 private:
@@ -60,6 +60,14 @@ private:
     {
         std::vector<Panel> panels;
         std::vector<const Widget*> focusOrder;
+        std::chrono::milliseconds transitionDuration{180};
+    };
+
+    enum class ScreenPhase
+    {
+        Entering,
+        Open,
+        Exiting
     };
 
     struct ScreenEntry
@@ -67,6 +75,10 @@ private:
         std::string id;
         const Screen* screen = nullptr;
         size_t focusIndex = 0;
+        ScreenPhase phase = ScreenPhase::Open;
+        std::chrono::steady_clock::time_point transitionStart;
+
+        float Opacity(std::chrono::steady_clock::time_point now) const;
     };
 
     struct Marker

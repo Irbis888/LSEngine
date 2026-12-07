@@ -124,9 +124,9 @@ private:
     }
     void AfterOverlay() override
     {
-        if (mGameUI && mEngine->GetScripts().IsHotReloadEnabled())
+        if (mGameUI)
         {
-            mGameUI->PollHotReload();
+            mGameUI->Tick(mEngine->GetScripts().IsHotReloadEnabled());
         }
         if (mGameUI && !mMinimized && !mResizing)
         {

@@ -19,8 +19,15 @@ namespace
     constexpr ImU32 AccentColor = IM_COL32(111, 226, 190, 255);
     constexpr float RowHeight = 32.0f;
     constexpr float Padding = 12.0f;
+    constexpr float TransitionOffset = 12.0f;
     constexpr UINT FontDescriptorCount = 64;
     constexpr auto ReloadCheckInterval = std::chrono::milliseconds(250);
+
+    ImU32 WithOpacity(ImU32 color, float opacity)
+    {
+        const auto alpha = static_cast<ImU32>((color >> IM_COL32_A_SHIFT) * opacity + 0.5f);
+        return (color & ~IM_COL32_A_MASK) | (alpha << IM_COL32_A_SHIFT);
+    }
 }
 
 GameUI::GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer)
@@ -102,10 +109,29 @@ void GameUI::Warn(const std::string& message)
     }
 }
 
-void GameUI::PollHotReload()
+void GameUI::Tick(bool hotReloadEnabled)
 {
     const auto now = std::chrono::steady_clock::now();
-    if (now >= mNextReloadCheck && !mPressedButton)
+    auto& top = mStack.back();
+    if (top.phase != ScreenPhase::Open)
+    {
+        // Keep a closing modal on the stack until it stops drawing, so neither the
+        // underlying screen nor the match receives input during the transition.
+        if (now - top.transitionStart < top.screen->transitionDuration)
+        {
+            return;
+        }
+        if (top.phase == ScreenPhase::Exiting)
+        {
+            mStack.pop_back();
+        }
+        else
+        {
+            top.phase = ScreenPhase::Open;
+        }
+    }
+
+    if (hotReloadEnabled && now >= mNextReloadCheck && !mPressedButton)
     {
         mNextReloadCheck = now + ReloadCheckInterval;
         ReloadFromDisk();
@@ -207,6 +233,12 @@ std::unique_ptr<GameUI::Layout> GameUI::ParseLayout(const std::string& source) c
     for (const auto& [id, source] : screens.items())
     {
         auto& screen = layout->screens[id];
+        const auto duration = source.value("transitionMs", screen.transitionDuration.count());
+        if (duration < 1 || duration > 1000)
+        {
+            throw std::runtime_error("transitionMs must be between 1 and 1000 in screen " + id);
+        }
+        screen.transitionDuration = std::chrono::milliseconds(duration);
         const auto& panels = source.at("panels");
         if (!panels.is_array())
         {
@@ -379,6 +411,18 @@ bool GameUI::Bounds::Contains(ImVec2 point) const
     return point.x >= min.x && point.x < max.x && point.y >= min.y && point.y < max.y;
 }
 
+float GameUI::ScreenEntry::Opacity(std::chrono::steady_clock::time_point now) const
+{
+    if (phase == ScreenPhase::Open)
+    {
+        return 1.0f;
+    }
+    const auto elapsed = std::chrono::duration<float, std::milli>(now - transitionStart).count();
+    const float progress = std::clamp(elapsed / screen->transitionDuration.count(), 0.0f, 1.0f);
+    const float eased = progress * progress * (3.0f - 2.0f * progress);
+    return phase == ScreenPhase::Entering ? eased : 1.0f - eased;
+}
+
 void GameUI::StepCamera(int direction)
 {
     mCameraAngle = (mCameraAngle + direction + 3) % 3;
@@ -429,14 +473,18 @@ void GameUI::Activate(const std::string& action)
         });
         if (alreadyOpen == mStack.end())
         {
-            mStack.push_back({nextId, &nextScreen});
+            auto& opened = mStack.emplace_back(ScreenEntry{nextId, &nextScreen});
+            opened.phase = ScreenPhase::Entering;
+            opened.transitionStart = std::chrono::steady_clock::now();
             mButtons.clear();
             mPressedButton.reset();
         }
     }
     else if (action == "back" && IsModal())
     {
-        mStack.pop_back();
+        auto& closing = mStack.back();
+        closing.phase = ScreenPhase::Exiting;
+        closing.transitionStart = std::chrono::steady_clock::now();
         mButtons.clear();
         mPressedButton.reset();
     }
@@ -482,6 +530,12 @@ bool GameUI::RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinate
             ReleaseCapture();
         }
         return false;
+    }
+
+    if (mStack.back().phase != ScreenPhase::Open)
+    {
+        return (message >= WM_KEYFIRST && message <= WM_KEYLAST) ||
+            (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST);
     }
 
     const bool wasModal = IsModal();
@@ -700,6 +754,7 @@ void GameUI::Draw(Engine& engine, int width, int height)
     const auto font = ImGui::GetFont();
     const float scale = std::min({size.x / 800.0f, size.y / 600.0f, 1.65f});
     const float gap = Padding * scale;
+    const auto now = std::chrono::steady_clock::now();
     mButtons.clear();
 
     if (!engine.IsSceneLoading() && mCameraEntity != entt::null)
@@ -709,11 +764,13 @@ void GameUI::Draw(Engine& engine, int width, int height)
 
     for (const auto& entry : mStack)
     {
+        const float opacity = entry.Opacity(now);
         if (&entry != &mStack.front())
         {
-            draw.AddRectFilled({0, 0}, size, IM_COL32(4, 10, 15, 135));
+            draw.AddRectFilled({0, 0}, size, WithOpacity(IM_COL32(4, 10, 15, 135), opacity));
         }
         const bool active = &entry == &mStack.back();
+        const bool interactive = active && entry.phase == ScreenPhase::Open;
         size_t focusIndex = 0;
         for (const auto& panel : entry.screen->panels)
         {
@@ -732,7 +789,9 @@ void GameUI::Draw(Engine& engine, int width, int height)
             {
                 topLeft.y = size.y - panelHeight - gap;
             }
-            draw.AddRectFilled(topLeft, {topLeft.x + panelWidth, topLeft.y + panelHeight}, PanelColor, 8 * scale);
+            topLeft.y += (1.0f - opacity) * TransitionOffset * scale;
+            draw.AddRectFilled(topLeft, {topLeft.x + panelWidth, topLeft.y + panelHeight},
+                WithOpacity(PanelColor, opacity), 8 * scale);
             float row = topLeft.y + gap;
             for (const auto& widget : panel.widgets)
             {
@@ -741,14 +800,15 @@ void GameUI::Draw(Engine& engine, int width, int height)
                 if (!widget.action.empty())
                 {
                     const bool focused = active && focusIndex == entry.focusIndex;
-                    const bool hovered = active && bounds.Contains(mPointer);
+                    const bool hovered = interactive && bounds.Contains(mPointer);
+                    const auto buttonColor = hovered || focused ? IM_COL32(45, 98, 91, 255) : IM_COL32(31, 53, 63, 255);
                     draw.AddRectFilled(bounds.min, bounds.max,
-                        hovered || focused ? IM_COL32(45, 98, 91, 255) : IM_COL32(31, 53, 63, 255), 4 * scale);
+                        WithOpacity(buttonColor, opacity), 4 * scale);
                     if (focused)
                     {
-                        draw.AddRect(bounds.min, bounds.max, AccentColor, 4 * scale, 2 * scale);
+                        draw.AddRect(bounds.min, bounds.max, WithOpacity(AccentColor, opacity), 4 * scale, 2 * scale);
                     }
-                    if (active)
+                    if (interactive)
                     {
                         mButtons.push_back({bounds, focusIndex});
                     }
@@ -764,7 +824,8 @@ void GameUI::Draw(Engine& engine, int width, int height)
                     textSize *= availableWidth / textWidth;
                 }
                 draw.AddText(font, textSize, {bounds.min.x + 5 * scale, row + (RowHeight * scale - textSize) / 2},
-                    widget.binding.empty() ? TextColor : AccentColor, widget.display.c_str(), nullptr, 0, &clip);
+                    WithOpacity(widget.binding.empty() ? TextColor : AccentColor, opacity),
+                    widget.display.c_str(), nullptr, 0, &clip);
                 row += RowHeight * scale;
             }
         }

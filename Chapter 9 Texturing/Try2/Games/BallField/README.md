@@ -36,6 +36,10 @@ window. Open screens and focused buttons are restored by ID when they still exis
 The match, language and camera settings are kept. Invalid edits show a diagnostic
 and leave the last accepted layout active.
 
+Pause and Settings fade and slide in and out. Menu actions are suspended during
+the transition, and match input resumes after Pause has finished closing. Each
+screen can set its opening and closing duration with `transitionMs` in `ui.json`.
+
 For a live check, score a goal, compare the HUD to the field scoreboard, and use **R**
 to place the ball back at kickoff after the goal sequence. Open Settings from Pause,
 change both camera settings and press **Escape** twice to return to the match. While

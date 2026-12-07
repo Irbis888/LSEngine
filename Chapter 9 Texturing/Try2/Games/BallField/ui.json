@@ -70,6 +70,7 @@
       ]
     },
     "pause": {
+      "transitionMs": 200,
       "panels": [
         {
           "anchor": "center",
@@ -102,6 +103,7 @@
       ]
     },
     "settings": {
+      "transitionMs": 180,
       "panels": [
         {
           "anchor": "center",
