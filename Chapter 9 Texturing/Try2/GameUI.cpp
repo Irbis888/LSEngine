@@ -18,6 +18,7 @@ namespace
     constexpr ImU32 AccentColor = IM_COL32(111, 226, 190, 255);
     constexpr float RowHeight = 32.0f;
     constexpr float Padding = 12.0f;
+    constexpr UINT FontDescriptorCount = 64;
 }
 
 GameUI::GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer)
@@ -38,13 +39,26 @@ GameUI::GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer)
     }
 
     const auto bindings = renderer.GetImGuiBindings();
-    const D3D12_DESCRIPTOR_HEAP_DESC heapDesc{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, 1,
+    const D3D12_DESCRIPTOR_HEAP_DESC heapDesc{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, FontDescriptorCount,
         D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0};
     ThrowIfFailed(bindings.Device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&mHeap)));
+    mDescriptorSize = bindings.SrvDescriptorSize;
+    mFreeDescriptors.reserve(FontDescriptorCount);
+    for (UINT index = 0; index < FontDescriptorCount; ++index)
+    {
+        mFreeDescriptors.push_back(FontDescriptorCount - 1 - index);
+    }
 
     mDrawContext = ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
-    ImGui::GetIO().Fonts->AddFontDefaultVector();
+    auto& fonts = *ImGui::GetIO().Fonts;
+    const auto fontPath = AssetPaths::EngineRoot() / "../../IMGUI_works/Assets/Fonts/Roboto-Medium.ttf";
+    if (!std::filesystem::is_regular_file(fontPath) ||
+        !fonts.AddFontFromFileTTF(AssetPaths::ToUtf8(fontPath).c_str(), 17.0f))
+    {
+        fonts.AddFontDefaultVector();
+        Warn("Roboto-Medium.ttf is unavailable; Cyrillic text may be missing");
+    }
     ImGui_ImplDX12_InitInfo info;
     info.Device = bindings.Device;
     info.CommandQueue = bindings.CommandQueue;
@@ -52,13 +66,34 @@ GameUI::GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer)
     info.RTVFormat = bindings.RtvFormat;
     info.DSVFormat = bindings.DsvFormat;
     info.SrvDescriptorHeap = mHeap.Get();
-    info.LegacySingleSrvCpuDescriptor = mHeap->GetCPUDescriptorHandleForHeapStart();
-    info.LegacySingleSrvGpuDescriptor = mHeap->GetGPUDescriptorHandleForHeapStart();
+    // Both atlas generations can be live while the renderer retires an older texture.
+    info.UserData = this;
+    info.SrvDescriptorAllocFn = [](ImGui_ImplDX12_InitInfo* init, D3D12_CPU_DESCRIPTOR_HANDLE* cpu,
+        D3D12_GPU_DESCRIPTOR_HANDLE* gpu)
+    {
+        auto& ui = *static_cast<GameUI*>(init->UserData);
+        if (ui.mFreeDescriptors.empty())
+        {
+            throw std::runtime_error("Game UI font descriptor heap is full");
+        }
+        const auto offset = static_cast<SIZE_T>(ui.mFreeDescriptors.back()) * ui.mDescriptorSize;
+        ui.mFreeDescriptors.pop_back();
+        *cpu = ui.mHeap->GetCPUDescriptorHandleForHeapStart();
+        *gpu = ui.mHeap->GetGPUDescriptorHandleForHeapStart();
+        cpu->ptr += offset;
+        gpu->ptr += offset;
+    };
+    info.SrvDescriptorFreeFn = [](ImGui_ImplDX12_InitInfo* init, D3D12_CPU_DESCRIPTOR_HANDLE cpu,
+        D3D12_GPU_DESCRIPTOR_HANDLE)
+    {
+        auto& ui = *static_cast<GameUI*>(init->UserData);
+        const auto start = ui.mHeap->GetCPUDescriptorHandleForHeapStart();
+        ui.mFreeDescriptors.push_back(static_cast<UINT>((cpu.ptr - start.ptr) / ui.mDescriptorSize));
+    };
     ImGui_ImplDX12_Init(&info);
     ImGui::SetCurrentContext(nullptr);
 
-    Publish("cameraAngle", "Center");
-    Publish("cameraZoom", "Standard");
+    RefreshSettingsValues();
 }
 
 GameUI::~GameUI()
@@ -88,6 +123,34 @@ void GameUI::Load(const std::filesystem::path& path)
 
     const auto document = nlohmann::json::parse(file);
     const auto& templates = document.at("templates");
+    const auto readText = [this](const nlohmann::json& source, const std::string& id)
+    {
+        LocalizedText text;
+        if (source.is_string())
+        {
+            text.english = source.get<std::string>();
+        }
+        else if (source.is_object())
+        {
+            text.english = source.value("en", "");
+            text.russian = source.value("ru", "");
+            if (text.russian.empty())
+            {
+                Warn("Missing RU translation: " + id);
+            }
+        }
+        if (text.english.empty())
+        {
+            text.english = "[Missing text: " + id + "]";
+            Warn(text.english);
+        }
+        return text;
+    };
+    const auto strings = document.value("strings", nlohmann::json::object());
+    for (const auto& [key, source] : strings.items())
+    {
+        mStrings.emplace(key, readText(source, key));
+    }
     for (const auto& key : document.at("bindings"))
     {
         mValues.try_emplace(key.get<std::string>());
@@ -120,27 +183,22 @@ void GameUI::Load(const std::filesystem::path& path)
                 {
                     throw std::runtime_error("empty or duplicate widget ID: " + widget.id);
                 }
-                widget.text = widgetData.value("text", "");
-                if (widget.text.empty())
-                {
-                    widget.text = "[Missing text: " + widget.id + "]";
-                    Warn(widget.text);
-                }
+                widget.text = readText(widgetData.value("text", nlohmann::json{}), widget.id);
                 widget.binding = widgetData.value("binding", "");
-                widget.display = widget.text;
                 if (widgetData.value("kind", "label") == "button")
                 {
                     widget.action = widgetData.value("action", "");
                     const bool knownAction = widget.action == "back" || widget.action == "exit" ||
-                        widget.action == "orbit" || widget.action == "zoom" ||
+                        widget.action == "orbit" || widget.action == "zoom" || widget.action == "language" ||
                         (widget.action.starts_with("push:") && screens.contains(widget.action.substr(5)));
                     if (!knownAction)
                     {
                         Warn("Invalid action for widget " + widget.id + ": " + widget.action);
-                        widget.display += " [Unavailable]";
+                        widget.disabled = true;
                         widget.action.clear();
                     }
                 }
+                widget.SetLanguage(mRussianSelected);
             }
         }
     }
@@ -179,19 +237,31 @@ void GameUI::Load(const std::filesystem::path& path)
         auto marker = templates.at(source.at("template").get<std::string>());
         marker.update(source);
         const auto tag = marker.at("tag").get<std::string>();
-        const auto label = marker.value("text", "[Missing label: " + tag + "]");
-        if (!marker.contains("text") || label.empty())
-        {
-            Warn("Missing marker text for " + tag);
-        }
-        mMarkers.push_back({tag, label.empty() ? "[Missing label]" : label, marker.at("height").get<float>()});
+        auto label = readText(marker.value("text", nlohmann::json{}), tag);
+        mMarkers.push_back({tag, std::move(label), marker.at("height").get<float>()});
     }
     mStack.push_back(&mScreens.at("hud"));
 }
 
-void GameUI::Widget::ValueChanged(const std::string& value)
+const std::string& GameUI::LocalizedText::Get(bool russianSelected) const
 {
-    display = text + "   " + value;
+    return russianSelected && !russian.empty() ? russian : english;
+}
+
+void GameUI::Widget::SetLanguage(bool russianSelected)
+{
+    label = text.Get(russianSelected);
+    if (disabled)
+    {
+        label += " [Unavailable]";
+    }
+    ValueChanged(value);
+}
+
+void GameUI::Widget::ValueChanged(const std::string& newValue)
+{
+    value = newValue;
+    display = value.empty() ? label : label + "   " + value;
 }
 
 void GameUI::Publish(std::string_view key, std::string value)
@@ -213,8 +283,38 @@ void GameUI::StepCamera(int direction)
 {
     mCameraAngle = (mCameraAngle + direction + 3) % 3;
     mCameraDirty = true;
-    constexpr const char* names[] = {"Center", "Right", "Left"};
-    Publish("cameraAngle", names[mCameraAngle]);
+    RefreshSettingsValues();
+}
+
+std::string GameUI::Translate(std::string_view key, const char* fallback) const
+{
+    const auto found = mStrings.find(key);
+    return found == mStrings.end() ? fallback : found->second.Get(mRussianSelected);
+}
+
+void GameUI::RefreshSettingsValues()
+{
+    constexpr const char* angleNames[] = {"Center", "Right", "Left"};
+    Publish("cameraAngle", Translate(angleNames[mCameraAngle], angleNames[mCameraAngle]));
+    const auto zoomName = mWideView ? "Wide" : "Standard";
+    Publish("cameraZoom", Translate(zoomName, zoomName));
+    Publish("language", mRussianSelected ? "RU" : "EN");
+}
+
+void GameUI::ToggleLanguage()
+{
+    mRussianSelected = !mRussianSelected;
+    for (auto& [id, screen] : mScreens)
+    {
+        for (auto& panel : screen.panels)
+        {
+            for (auto& widget : panel.widgets)
+            {
+                widget.SetLanguage(mRussianSelected);
+            }
+        }
+    }
+    RefreshSettingsValues();
 }
 
 void GameUI::Activate(const std::string& action)
@@ -243,7 +343,11 @@ void GameUI::Activate(const std::string& action)
     {
         mWideView = !mWideView;
         mCameraDirty = true;
-        Publish("cameraZoom", mWideView ? "Wide" : "Standard");
+        RefreshSettingsValues();
+    }
+    else if (action == "language")
+    {
+        ToggleLanguage();
     }
     else if (action == "exit")
     {
@@ -439,7 +543,8 @@ void GameUI::DrawMarkers(ImDrawList& draw, Engine& engine, ImVec2 size, float sc
         {
             continue;
         }
-        const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0, marker.text.c_str()).x;
+        const auto& label = marker.text.Get(mRussianSelected);
+        const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0, label.c_str()).x;
         ImVec2 text{projected->x - width * 0.5f, projected->y - fontSize};
         Bounds badge{{text.x - 5 * scale, text.y - 3 * scale},
             {text.x + width + 5 * scale, text.y + fontSize + 3 * scale}};
@@ -465,7 +570,7 @@ void GameUI::DrawMarkers(ImDrawList& draw, Engine& engine, ImVec2 size, float sc
             draw.AddLine({projected->x, badge.max.y}, {projected->x, projected->y}, TextColor, scale);
         }
         draw.AddRectFilled(badge.min, badge.max, PanelColor, 4 * scale);
-        draw.AddText(font, fontSize, text, TextColor, marker.text.c_str());
+        draw.AddText(font, fontSize, text, TextColor, label.c_str());
     }
 }
 
@@ -534,7 +639,14 @@ void GameUI::Draw(Engine& engine, int width, int height)
                 }
 
                 const ImVec4 clip{bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y};
-                draw.AddText(font, 17 * scale, {bounds.min.x + 5 * scale, row + 5 * scale},
+                float textSize = 17 * scale;
+                const float textWidth = font->CalcTextSizeA(textSize, FLT_MAX, 0, widget.display.c_str()).x;
+                const float availableWidth = bounds.max.x - bounds.min.x - 10 * scale;
+                if (textWidth > availableWidth)
+                {
+                    textSize *= availableWidth / textWidth;
+                }
+                draw.AddText(font, textSize, {bounds.min.x + 5 * scale, row + (RowHeight * scale - textSize) / 2},
                     widget.binding.empty() ? TextColor : AccentColor, widget.display.c_str(), nullptr, 0, &clip);
                 row += RowHeight * scale;
             }

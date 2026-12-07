@@ -21,6 +21,10 @@ the camera angle during play. Open **Pause → Settings** to change the camera a
 and field of view while the match is paused. Use the mouse or **Tab** and **Enter**
 in the menus. On resume, press movement keys again.
 
+Use **Pause → Settings → Language** to switch between English and Russian during
+the match. The HUD, menus and world labels update immediately. English is selected
+when a new game window opens.
+
 The manifest loads `ui.json` relative to `game.json`. It defines text, panels,
 actions, value bindings and entity tags. The same button template is used in both menus,
 and each world label uses the same marker template. Lua publishes both scores when

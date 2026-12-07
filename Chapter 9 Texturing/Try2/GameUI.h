@@ -26,14 +26,25 @@ private:
         bool Contains(ImVec2 point) const;
     };
 
+    struct LocalizedText
+    {
+        std::string english;
+        std::string russian;
+        const std::string& Get(bool russianSelected) const;
+    };
+
     struct Widget
     {
         std::string id;
-        std::string text;
+        LocalizedText text;
+        std::string label;
         std::string binding;
         std::string action;
+        std::string value;
         std::string display;
-        void ValueChanged(const std::string& value);
+        bool disabled = false;
+        void SetLanguage(bool russianSelected);
+        void ValueChanged(const std::string& newValue);
     };
 
     struct Panel
@@ -51,7 +62,7 @@ private:
     struct Marker
     {
         std::string tag;
-        std::string text;
+        LocalizedText text;
         float height = 0;
     };
 
@@ -71,16 +82,22 @@ private:
     void Load(const std::filesystem::path& path);
     void Activate(const std::string& action);
     void StepCamera(int direction);
+    void RefreshSettingsValues();
+    void ToggleLanguage();
+    std::string Translate(std::string_view key, const char* fallback) const;
     void Warn(const std::string& message);
     void DrawMarkers(ImDrawList& draw, Engine& engine, ImVec2 size, float scale);
 
     D3DRenderAdapter& mRenderer;
     ComPtr<ID3D12DescriptorHeap> mHeap;
+    std::vector<UINT> mFreeDescriptors;
+    UINT mDescriptorSize = 0;
     ImGuiContext* mDrawContext = nullptr;
     std::map<std::string, Screen> mScreens;
     std::vector<Marker> mMarkers;
     std::vector<const Screen*> mStack;
     std::map<std::string, Value, std::less<>> mValues;
+    std::map<std::string, LocalizedText, std::less<>> mStrings;
     std::vector<entt::scoped_connection> mSubscriptions;
     std::unordered_set<std::string> mWarnings;
     std::string mDiagnostic;
@@ -88,6 +105,7 @@ private:
     ImVec2 mPointer{-1, -1};
     std::string mPressedButton;
     std::string mFocusedButton;
+    bool mRussianSelected = false;
     bool mCameraDirty = true;
     int mCameraAngle = 0;
     bool mWideView = false;
