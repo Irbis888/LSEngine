@@ -54,6 +54,10 @@ return {
     UpdateBoard = function(self)
         ShowDigit(self.segments.blue, self.score.blue)
         ShowDigit(self.segments.red, self.score.red)
+        if GameUI then
+            GameUI.Publish("blueScore", tostring(self.score.blue))
+            GameUI.Publish("redScore", tostring(self.score.red))
+        end
     end,
     -- Every kickoff starts with a fresh ball from the template; the old one is destroyed.
     Kickoff = function(self)

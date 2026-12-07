@@ -1,5 +1,6 @@
 #include "EditorPlayWindow.h"
 #include "EditorContext.h"
+#include "EditorSceneIO.h"
 
 #include <Engine.h>
 #include <ScriptSystem.h>
@@ -84,6 +85,14 @@ bool EditorPlayWindow::Start(EditorContext& ctx)
     executable.resize(length);
     std::wstring command = Quote(executable) + L" --play --project " + Quote(project.file.wstring()) +
         L" --scene " + Quote(AssetPaths::FromUtf8(g_SessionScene).wstring());
+    const auto sourceScene = (project.root / AssetPaths::FromUtf8(ctx.engine->GetScenePath())).lexically_normal();
+    const auto ballFieldScene = AssetPaths::EngineRoot() / AssetPaths::FromUtf8(EditorSceneIO::BallFieldPath());
+    std::error_code sceneComparisonError;
+    if (std::filesystem::equivalent(sourceScene, ballFieldScene, sceneComparisonError))
+    {
+        const auto manifest = ballFieldScene.parent_path().parent_path() / "game.json";
+        command += L" --play-manifest " + Quote(manifest.wstring());
+    }
     if (!ctx.engine->GetScripts().IsHotReloadEnabled()) command += L" --no-hot-reload";
 
     g_Job = CreateJobObjectW(nullptr, nullptr);

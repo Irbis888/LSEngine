@@ -952,6 +952,22 @@ void D3DRenderAdapter::SetCamera(const CameraComponent& camera, const TransformC
     mMainPassCB.FarZ = farZ;
 }
 
+std::optional<glm::vec2> D3DRenderAdapter::ProjectScenePoint(glm::vec3 position) const
+{
+    using namespace DirectX;
+    const auto viewProjection = XMMatrixTranspose(XMLoadFloat4x4(&mMainPassCB.ViewProj));
+    XMFLOAT4 clip;
+    XMStoreFloat4(&clip, XMVector4Transform(XMVectorSet(position.x, position.y, position.z, 1.0f), viewProjection));
+    if (!(clip.w > 0 && clip.z >= 0 && clip.z <= clip.w &&
+        std::abs(clip.x) <= clip.w && std::abs(clip.y) <= clip.w))
+    {
+        return std::nullopt;
+    }
+
+    return glm::vec2((0.5f + 0.5f * clip.x / clip.w) * mMainPassCB.RenderTargetSize.x,
+        (0.5f - 0.5f * clip.y / clip.w) * mMainPassCB.RenderTargetSize.y);
+}
+
 void D3DRenderAdapter::SetLights(const SceneLightData& lights)
 {
     mMainPassCB.AmbientLight = DirectX::XMFLOAT4(

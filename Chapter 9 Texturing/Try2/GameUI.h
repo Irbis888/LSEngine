@@ -1,0 +1,97 @@
+#pragma once
+
+#include "D3DRenderAdapter.h"
+#include <imgui.h>
+#include <map>
+
+class Engine;
+
+class GameUI
+{
+public:
+    GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer);
+    ~GameUI();
+
+    bool IsModal() const { return mStack.size() > 1; }
+    bool RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinates, InputState& gameInput);
+    void Publish(std::string_view key, std::string value);
+    void ApplyCamera(Engine& engine);
+    void Draw(Engine& engine, int width, int height);
+
+private:
+    struct Bounds
+    {
+        ImVec2 min;
+        ImVec2 max;
+        bool Contains(ImVec2 point) const;
+    };
+
+    struct Widget
+    {
+        std::string id;
+        std::string text;
+        std::string binding;
+        std::string action;
+        std::string display;
+        void ValueChanged(const std::string& value);
+    };
+
+    struct Panel
+    {
+        std::string anchor;
+        float width = 0;
+        std::vector<Widget> widgets;
+    };
+
+    struct Screen
+    {
+        std::vector<Panel> panels;
+    };
+
+    struct Marker
+    {
+        std::string tag;
+        std::string text;
+        float height = 0;
+    };
+
+    struct Value
+    {
+        std::string data = "--";
+        entt::sigh<void(const std::string&)> changed;
+    };
+
+    struct Button
+    {
+        Bounds bounds;
+        std::string id;
+        std::string action;
+    };
+
+    void Load(const std::filesystem::path& path);
+    void Activate(const std::string& action);
+    void StepCamera(int direction);
+    void Warn(const std::string& message);
+    void DrawMarkers(ImDrawList& draw, Engine& engine, ImVec2 size, float scale);
+
+    D3DRenderAdapter& mRenderer;
+    ComPtr<ID3D12DescriptorHeap> mHeap;
+    ImGuiContext* mDrawContext = nullptr;
+    std::map<std::string, Screen> mScreens;
+    std::vector<Marker> mMarkers;
+    std::vector<const Screen*> mStack;
+    std::map<std::string, Value, std::less<>> mValues;
+    std::vector<entt::scoped_connection> mSubscriptions;
+    std::unordered_set<std::string> mWarnings;
+    std::string mDiagnostic;
+    std::vector<Button> mButtons;
+    ImVec2 mPointer{-1, -1};
+    std::string mPressedButton;
+    std::string mFocusedButton;
+    bool mCameraDirty = true;
+    int mCameraAngle = 0;
+    bool mWideView = false;
+    entt::entity mCameraEntity = entt::null;
+    TransformComponent mBaseCamera{};
+    float mBaseFov = 0;
+};

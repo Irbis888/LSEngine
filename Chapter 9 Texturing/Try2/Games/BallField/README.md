@@ -1,23 +1,45 @@
 # Ball Field
 
+From the editor, choose **Scenes → Games/BallField/Scenes/BallField.json** and press **Play**.
+The Play window shows the match HUD and uses the current scene with any unsaved edits.
+
 Double-click **Play.cmd**. It runs the built Release x64 engine (Debug fallback) with
 this game's manifest, without editor panels or an editor camera. Play starts automatically
 only after the complete scene is published. No Play snapshot is written or restored.
 
 Two players, first to 5 goals. **Blue**: **WASD** move, **Shift** runs.
 **Red**: **arrows** move, **Enter** runs. **R** restarts from kickoff (score is kept),
-**Escape** exits. Walk into the ball to push it; get it fully over the opponent's goal line.
+**Escape** opens Pause or closes the top menu. Use **Exit game** in Pause to quit.
+Walk into the ball to push it; get it fully over the opponent's goal line.
 Blue defends the west (left) goal, red the east (right) one. After a goal both players freeze
 for 1.5 s while confetti in the scorer's colour bursts out of the net, then a new ball is
-spawned in the centre; after a win the score resets. The score is shown on the board behind
-the north border and printed to the console.
+spawned in the centre; after a win the score resets. The score is shown in the HUD,
+on the board behind the north border and in the console.
+
+**In-game UI.** The HUD labels both players, the ball and both goals. **Q / E** change
+the camera angle during play. Open **Pause → Settings** to change the camera angle
+and field of view while the match is paused. Use the mouse or **Tab** and **Enter**
+in the menus. On resume, press movement keys again.
+
+The manifest loads `ui.json` relative to `game.json`. It defines text, panels,
+actions, value bindings and entity tags. The same button template is used in both menus,
+and each world label uses the same marker template. Lua publishes both scores when
+the match starts, a goal is scored or the score resets. Restart BallField to load
+changes to the UI JSON.
+
+For a live check, score a goal, compare the HUD to the field scoreboard, and use **R**
+to place the ball back at kickoff after the goal sequence. Open Settings from Pause,
+change both camera settings and press **Escape** twice to return to the match. While
+paused, hold a movement key and click outside the menu to check the input block.
+Try the HUD at 800×600 and a larger size, and use **Q / E** while moving a player
+to check that the world labels stay with their targets.
 
 The ball and the confetti are not scene entities: `FootballMatch.lua` spawns them with
 `Entity.Spawn` from `Games/BallField/Prefabs/*.json`, whose script parameters (ball radius,
 confetti lifetime/speed/gravity) are the balance data.
 
 **Changing the rules live (editor).** Run Try2.exe without `--game`, choose
-**Scenes → Ball Field (2 players)**, select `Match` in the hierarchy and edit its parameters
+**Scenes → Games/BallField/Scenes/BallField.json**, select `Match` in the hierarchy and edit its parameters
 (`winScore`, `goalPause`, `confettiCount`, `goalHalfWidth`, ...) or the Lua/prefab files,
 then press **Play**. Every Play re-reads scripts and prefabs; no restart or rebuild. After
 Stop, **File → Save Scene** stores the edited parameters back into `BallField.json`.

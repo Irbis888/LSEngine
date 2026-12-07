@@ -319,7 +319,7 @@ static void DrawToolbar(EditorContext& ctx)
     if (ctx.engine && ctx.engine->GetSceneLoadProgress().path.find("LuaDemo") != std::string::npos)
         ImGui::TextWrapped("Lua demo: Arrows = move | J/L = body velocity | Space = impulse | O = door event | X = delete. Click the viewport before using keys.");
     if (ctx.engine && ctx.engine->GetSceneLoadProgress().path.find("BallField") != std::string::npos)
-        ImGui::TextWrapped("Ball Field: Blue = WASD + Shift | Red = arrows + Enter | R = kickoff. In the game window the free camera moves only with the left mouse button held.");
+        ImGui::TextWrapped("Ball Field: press Play for the match and HUD. Blue = WASD + Shift | Red = arrows + Enter | Q / E = camera | Esc = pause.");
     if (ctx.engine)
     {
         ImGui::TextDisabled("Project: %s", ctx.engine->GetProject().name.c_str());

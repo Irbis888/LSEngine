@@ -1,0 +1,159 @@
+{
+  "bindings": [
+    "blueScore",
+    "redScore",
+    "cameraAngle",
+    "cameraZoom"
+  ],
+  "templates": {
+    "menuButton": { "kind": "button" },
+    "score": { "kind": "label" },
+    "worldLabel": {
+      "height": 0.6
+    }
+  },
+  "screens": {
+    "hud": {
+      "panels": [
+        {
+          "anchor": "topLeft",
+          "width": 184,
+          "widgets": [
+            {
+              "id": "blue",
+              "template": "score",
+              "text": "BLUE",
+              "binding": "blueScore"
+            },
+            {
+              "id": "red",
+              "template": "score",
+              "text": "RED",
+              "binding": "redScore"
+            }
+          ]
+        },
+        {
+          "anchor": "topRight",
+          "width": 150,
+          "widgets": [
+            {
+              "id": "pause",
+              "template": "menuButton",
+              "text": "Pause  [Esc]",
+              "action": "push:pause"
+            }
+          ]
+        },
+        {
+          "anchor": "bottomLeft",
+          "width": 460,
+          "widgets": [
+            {
+              "id": "controls",
+              "text": "Blue  WASD + Shift   |   Red  Arrows + Enter"
+            },
+            {
+              "id": "shortcuts",
+              "text": "R  Kickoff    |    Q / E  Rotate camera"
+            }
+          ]
+        }
+      ]
+    },
+    "pause": {
+      "panels": [
+        {
+          "anchor": "center",
+          "width": 252,
+          "widgets": [
+            {
+              "id": "pauseTitle",
+              "text": "MATCH PAUSED"
+            },
+            {
+              "id": "resume",
+              "template": "menuButton",
+              "text": "Resume",
+              "action": "back"
+            },
+            {
+              "id": "settings",
+              "template": "menuButton",
+              "text": "Settings",
+              "action": "push:settings"
+            },
+            {
+              "id": "quit",
+              "template": "menuButton",
+              "text": "Exit game",
+              "action": "exit"
+            }
+          ]
+        }
+      ]
+    },
+    "settings": {
+      "panels": [
+        {
+          "anchor": "center",
+          "width": 252,
+          "widgets": [
+            {
+              "id": "settingsTitle",
+              "text": "SETTINGS"
+            },
+            {
+              "id": "angle",
+              "template": "menuButton",
+              "text": "Camera angle",
+              "binding": "cameraAngle",
+              "action": "orbit"
+            },
+            {
+              "id": "zoom",
+              "template": "menuButton",
+              "text": "Camera view",
+              "binding": "cameraZoom",
+              "action": "zoom"
+            },
+            {
+              "id": "back",
+              "template": "menuButton",
+              "text": "Back",
+              "action": "back"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "markers": [
+    {
+      "template": "worldLabel",
+      "tag": "PlayerHead",
+      "text": "BLUE"
+    },
+    {
+      "template": "worldLabel",
+      "tag": "Player2Head",
+      "text": "RED"
+    },
+    {
+      "template": "worldLabel",
+      "tag": "Ball",
+      "text": "BALL",
+      "height": 0.95
+    },
+    {
+      "template": "worldLabel",
+      "tag": "WestCrossbar",
+      "text": "WEST GOAL"
+    },
+    {
+      "template": "worldLabel",
+      "tag": "EastCrossbar",
+      "text": "EAST GOAL"
+    }
+  ]
+}

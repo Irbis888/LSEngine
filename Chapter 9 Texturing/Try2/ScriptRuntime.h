@@ -47,6 +47,7 @@ public:
     void Bind(entt::registry& registry);
     void Unbind(); // Invalidates references even if ECS IDs are reused after swap.
     void SetInput(const InputState& input, bool captured, bool allowEdges);
+    void SetUiPublisher(std::function<void(std::string_view, std::string)> publisher);
     Description Describe(const std::string& path);
     Instance Create(entt::entity entity, const ScriptComponent& component);
     bool Call(Instance& instance, const char* callback, float dt = 0, const Event* event = nullptr);
