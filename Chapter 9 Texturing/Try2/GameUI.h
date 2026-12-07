@@ -2,6 +2,7 @@
 
 #include "D3DRenderAdapter.h"
 #include <imgui.h>
+#include <chrono>
 #include <map>
 
 class Engine;
@@ -16,6 +17,7 @@ public:
     bool RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinates, InputState& gameInput);
     void Publish(std::string_view key, std::string value);
     void ApplyCamera(Engine& engine);
+    void PollHotReload();
     void Draw(Engine& engine, int width, int height);
 
 private:
@@ -62,6 +64,7 @@ private:
 
     struct ScreenEntry
     {
+        std::string id;
         const Screen* screen = nullptr;
         size_t focusIndex = 0;
     };
@@ -79,13 +82,25 @@ private:
         entt::sigh<void(const std::string&)> changed;
     };
 
+    struct Layout
+    {
+        std::map<std::string, Screen, std::less<>> screens;
+        std::vector<Marker> markers;
+        std::map<std::string, Value, std::less<>> values;
+        std::map<std::string, LocalizedText, std::less<>> strings;
+        std::vector<std::string> warnings;
+        std::vector<entt::scoped_connection> subscriptions;
+    };
+
     struct Button
     {
         Bounds bounds;
         size_t focusIndex = 0;
     };
 
-    void Load(const std::filesystem::path& path);
+    std::unique_ptr<Layout> ParseLayout(const std::string& source) const;
+    void ReloadFromDisk();
+    void InstallLayout(std::unique_ptr<Layout> layout);
     void Activate(const std::string& action);
     void StepCamera(int direction);
     void RefreshSettingsValues();
@@ -99,14 +114,16 @@ private:
     std::vector<UINT> mFreeDescriptors;
     UINT mDescriptorSize = 0;
     ImGuiContext* mDrawContext = nullptr;
-    std::map<std::string, Screen> mScreens;
-    std::vector<Marker> mMarkers;
+    std::filesystem::path mLayoutPath;
+    std::optional<std::string> mLastSource;
+    std::chrono::steady_clock::time_point mNextReloadCheck;
+    std::unique_ptr<Layout> mLayout;
     std::vector<ScreenEntry> mStack;
-    std::map<std::string, Value, std::less<>> mValues;
-    std::map<std::string, LocalizedText, std::less<>> mStrings;
-    std::vector<entt::scoped_connection> mSubscriptions;
+    std::map<std::string, std::string, std::less<>> mPublishedValues;
     std::unordered_set<std::string> mWarnings;
     std::string mDiagnostic;
+    std::string mReloadError;
+    bool mHasValidLayout = false;
     std::vector<Button> mButtons;
     ImVec2 mPointer{-1, -1};
     std::optional<size_t> mPressedButton;

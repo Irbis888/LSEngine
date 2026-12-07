@@ -124,6 +124,10 @@ private:
     }
     void AfterOverlay() override
     {
+        if (mGameUI && mEngine->GetScripts().IsHotReloadEnabled())
+        {
+            mGameUI->PollHotReload();
+        }
         if (mGameUI && !mMinimized && !mResizing)
         {
             mGameUI->Draw(*mEngine, mClientWidth, mClientHeight);

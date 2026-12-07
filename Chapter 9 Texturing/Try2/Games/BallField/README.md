@@ -30,8 +30,11 @@ when a new game window opens.
 The manifest loads `ui.json` relative to `game.json`. It defines text, panels,
 actions, value bindings and entity tags. The same button template is used in both menus,
 and each world label uses the same marker template. Lua publishes both scores when
-the match starts, a goal is scored or the score resets. Restart BallField to load
-changes to the UI JSON.
+the match starts, a goal is scored or the score resets. With **Hot reload** enabled,
+save `ui.json` while the match or Pause menu is open to apply edits in the current
+window. Open screens and focused buttons are restored by ID when they still exist.
+The match, language and camera settings are kept. Invalid edits show a diagnostic
+and leave the last accepted layout active.
 
 For a live check, score a goal, compare the HUD to the field scoreboard, and use **R**
 to place the ball back at kickoff after the goal sequence. Open Settings from Pause,

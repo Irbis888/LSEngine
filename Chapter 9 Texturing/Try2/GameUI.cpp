@@ -10,6 +10,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 
 namespace
 {
@@ -19,24 +20,14 @@ namespace
     constexpr float RowHeight = 32.0f;
     constexpr float Padding = 12.0f;
     constexpr UINT FontDescriptorCount = 64;
+    constexpr auto ReloadCheckInterval = std::chrono::milliseconds(250);
 }
 
 GameUI::GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer)
-    : mRenderer(renderer)
+    : mRenderer(renderer), mLayoutPath(path), mLayout(std::make_unique<Layout>())
 {
-    try
-    {
-        Load(path);
-    }
-    catch (const std::exception& error)
-    {
-        Warn("Cannot load game UI " + AssetPaths::ToUtf8(path.filename()) + ": " + error.what());
-        mStack.clear();
-        mSubscriptions.clear();
-        mScreens.clear();
-        mMarkers.clear();
-        mStack.push_back({&mScreens["hud"]});
-    }
+    mStack.push_back({"hud", &mLayout->screens["hud"]});
+    ReloadFromDisk();
 
     const auto bindings = renderer.GetImGuiBindings();
     const D3D12_DESCRIPTOR_HEAP_DESC heapDesc{D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, FontDescriptorCount,
@@ -92,8 +83,6 @@ GameUI::GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer)
     };
     ImGui_ImplDX12_Init(&info);
     ImGui::SetCurrentContext(nullptr);
-
-    RefreshSettingsValues();
 }
 
 GameUI::~GameUI()
@@ -113,17 +102,70 @@ void GameUI::Warn(const std::string& message)
     }
 }
 
-void GameUI::Load(const std::filesystem::path& path)
+void GameUI::PollHotReload()
 {
-    std::ifstream file(path);
-    if (!file)
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= mNextReloadCheck && !mPressedButton)
     {
-        throw std::runtime_error("file is missing");
+        mNextReloadCheck = now + ReloadCheckInterval;
+        ReloadFromDisk();
+    }
+}
+
+void GameUI::ReloadFromDisk()
+{
+    try
+    {
+        std::ifstream file(mLayoutPath, std::ios::binary);
+        if (!file)
+        {
+            mLastSource.reset();
+            throw std::runtime_error("file is missing or unreadable");
+        }
+
+        std::string source((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        if (mLastSource && *mLastSource == source)
+        {
+            return;
+        }
+        mLastSource = std::move(source);
+        auto candidate = ParseLayout(*mLastSource);
+        if (mHasValidLayout && !candidate->warnings.empty())
+        {
+            throw std::runtime_error(candidate->warnings.front());
+        }
+        InstallLayout(std::move(candidate));
+        mReloadError.clear();
+        mHasValidLayout = true;
+    }
+    catch (const std::exception& error)
+    {
+        const auto prefix = mHasValidLayout ? "UI reload rejected for " : "Cannot load game UI ";
+        const std::string message = prefix + AssetPaths::ToUtf8(mLayoutPath.filename()) + ": " + error.what();
+        if (message != mReloadError)
+        {
+            mReloadError = message;
+            std::cerr << "[Game UI] " << mReloadError << '\n';
+        }
+    }
+}
+
+std::unique_ptr<GameUI::Layout> GameUI::ParseLayout(const std::string& source) const
+{
+    const auto document = nlohmann::json::parse(source);
+    const auto& templates = document.at("templates");
+    const auto& bindings = document.at("bindings");
+    const auto& screens = document.at("screens");
+    const auto& markers = document.at("markers");
+    const auto strings = document.value("strings", nlohmann::json::object());
+    if (!templates.is_object() || !screens.is_object() || !strings.is_object() ||
+        !bindings.is_array() || !markers.is_array())
+    {
+        throw std::runtime_error("expected objects for templates, screens and strings, and arrays for bindings and markers");
     }
 
-    const auto document = nlohmann::json::parse(file);
-    const auto& templates = document.at("templates");
-    const auto readText = [this](const nlohmann::json& source, const std::string& id)
+    auto layout = std::make_unique<Layout>();
+    const auto readText = [&layout](const nlohmann::json& source, const std::string& id)
     {
         LocalizedText text;
         if (source.is_string())
@@ -136,32 +178,41 @@ void GameUI::Load(const std::filesystem::path& path)
             text.russian = source.value("ru", "");
             if (text.russian.empty())
             {
-                Warn("Missing RU translation: " + id);
+                layout->warnings.push_back("Missing RU translation: " + id);
             }
         }
         if (text.english.empty())
         {
             text.english = "[Missing text: " + id + "]";
-            Warn(text.english);
+            layout->warnings.push_back(text.english);
         }
         return text;
     };
-    const auto strings = document.value("strings", nlohmann::json::object());
     for (const auto& [key, source] : strings.items())
     {
-        mStrings.emplace(key, readText(source, key));
+        layout->strings.emplace(key, readText(source, key));
     }
-    for (const auto& key : document.at("bindings"))
+    for (const auto& key : bindings)
     {
-        mValues.try_emplace(key.get<std::string>());
+        const auto name = key.get<std::string>();
+        auto& value = layout->values[name];
+        const auto published = mPublishedValues.find(name);
+        if (published != mPublishedValues.end())
+        {
+            value.data = published->second;
+        }
     }
 
-    const auto& screens = document.at("screens");
     std::unordered_set<std::string> ids;
     for (const auto& [id, source] : screens.items())
     {
-        auto& screen = mScreens[id];
-        for (const auto& panelSource : source.at("panels"))
+        auto& screen = layout->screens[id];
+        const auto& panels = source.at("panels");
+        if (!panels.is_array())
+        {
+            throw std::runtime_error("expected a panels array in screen " + id);
+        }
+        for (const auto& panelSource : panels)
         {
             auto& panel = screen.panels.emplace_back();
             panel.anchor = panelSource.at("anchor").get<std::string>();
@@ -172,7 +223,12 @@ void GameUI::Load(const std::filesystem::path& path)
             {
                 throw std::runtime_error("invalid panel layout in screen " + id);
             }
-            for (const auto& widgetSource : panelSource.at("widgets"))
+            const auto& widgets = panelSource.at("widgets");
+            if (!widgets.is_array())
+            {
+                throw std::runtime_error("expected a widgets array in screen " + id);
+            }
+            for (const auto& widgetSource : widgets)
             {
                 const auto widgetTemplate = widgetSource.value("template", "");
                 auto widgetData = widgetTemplate.empty() ? nlohmann::json::object() : templates.at(widgetTemplate);
@@ -193,7 +249,7 @@ void GameUI::Load(const std::filesystem::path& path)
                         (widget.action.starts_with("push:") && screens.contains(widget.action.substr(5)));
                     if (!knownAction)
                     {
-                        Warn("Invalid action for widget " + widget.id + ": " + widget.action);
+                        layout->warnings.push_back("Invalid action for widget " + widget.id + ": " + widget.action);
                         widget.disabled = true;
                         widget.action.clear();
                     }
@@ -203,11 +259,11 @@ void GameUI::Load(const std::filesystem::path& path)
         }
     }
 
-    if (!mScreens.contains("hud") || !mScreens.contains("pause"))
+    if (!layout->screens.contains("hud") || !layout->screens.contains("pause"))
     {
         throw std::runtime_error("expected screens hud and pause");
     }
-    for (auto& [id, screen] : mScreens)
+    for (auto& [id, screen] : layout->screens)
     {
         for (auto& panel : screen.panels)
         {
@@ -221,30 +277,69 @@ void GameUI::Load(const std::filesystem::path& path)
                 {
                     continue;
                 }
-                const auto value = mValues.find(widget.binding);
-                if (value == mValues.end())
+                const auto value = layout->values.find(widget.binding);
+                if (value == layout->values.end())
                 {
                     widget.ValueChanged("[Missing binding]");
-                    Warn("Unknown binding " + widget.binding + " for widget " + widget.id);
+                    layout->warnings.push_back("Unknown binding " + widget.binding + " for widget " + widget.id);
                     continue;
                 }
 
                 // Screens own their widgets for the session, including while hidden.
                 widget.ValueChanged(value->second.data);
-                mSubscriptions.emplace_back(entt::sink{value->second.changed}.connect<&Widget::ValueChanged>(widget));
+                layout->subscriptions.emplace_back(entt::sink{value->second.changed}.connect<&Widget::ValueChanged>(widget));
             }
         }
     }
 
-    for (const auto& source : document.at("markers"))
+    for (const auto& source : markers)
     {
         auto marker = templates.at(source.at("template").get<std::string>());
         marker.update(source);
         const auto tag = marker.at("tag").get<std::string>();
         auto label = readText(marker.value("text", nlohmann::json{}), tag);
-        mMarkers.push_back({tag, std::move(label), marker.at("height").get<float>()});
+        layout->markers.push_back({tag, std::move(label), marker.at("height").get<float>()});
     }
-    mStack.push_back({&mScreens.at("hud")});
+    return layout;
+}
+
+void GameUI::InstallLayout(std::unique_ptr<Layout> layout)
+{
+    std::vector<ScreenEntry> restoredStack;
+    restoredStack.reserve(mStack.size());
+    for (const auto& entry : mStack)
+    {
+        const auto screen = layout->screens.find(entry.id);
+        if (screen == layout->screens.end())
+        {
+            break;
+        }
+        auto& restored = restoredStack.emplace_back(ScreenEntry{entry.id, &screen->second});
+        if (!entry.screen->focusOrder.empty())
+        {
+            const auto& focusedId = entry.screen->focusOrder[entry.focusIndex]->id;
+            const auto& order = restored.screen->focusOrder;
+            const auto focused = std::find_if(order.begin(), order.end(), [&](const Widget* widget)
+            {
+                return widget->id == focusedId;
+            });
+            if (focused != order.end())
+            {
+                restored.focusIndex = static_cast<size_t>(focused - order.begin());
+            }
+        }
+    }
+
+    mStack = std::move(restoredStack);
+    mLayout = std::move(layout);
+    mButtons.clear();
+    mDiagnostic.clear();
+    mWarnings.clear();
+    for (const auto& warning : mLayout->warnings)
+    {
+        Warn(warning);
+    }
+    RefreshSettingsValues();
 }
 
 const std::string& GameUI::LocalizedText::Get(bool russianSelected) const
@@ -270,8 +365,9 @@ void GameUI::Widget::ValueChanged(const std::string& newValue)
 
 void GameUI::Publish(std::string_view key, std::string value)
 {
-    const auto found = mValues.find(key);
-    if (found != mValues.end() && found->second.data != value)
+    mPublishedValues.insert_or_assign(std::string(key), value);
+    const auto found = mLayout->values.find(key);
+    if (found != mLayout->values.end() && found->second.data != value)
     {
         found->second.data = std::move(value);
         found->second.changed.publish(found->second.data);
@@ -292,8 +388,8 @@ void GameUI::StepCamera(int direction)
 
 std::string GameUI::Translate(std::string_view key, const char* fallback) const
 {
-    const auto found = mStrings.find(key);
-    return found == mStrings.end() ? fallback : found->second.Get(mRussianSelected);
+    const auto found = mLayout->strings.find(key);
+    return found == mLayout->strings.end() ? fallback : found->second.Get(mRussianSelected);
 }
 
 void GameUI::RefreshSettingsValues()
@@ -308,7 +404,7 @@ void GameUI::RefreshSettingsValues()
 void GameUI::ToggleLanguage()
 {
     mRussianSelected = !mRussianSelected;
-    for (auto& [id, screen] : mScreens)
+    for (auto& [id, screen] : mLayout->screens)
     {
         for (auto& panel : screen.panels)
         {
@@ -325,14 +421,15 @@ void GameUI::Activate(const std::string& action)
 {
     if (action.starts_with("push:"))
     {
-        const auto& nextScreen = mScreens.at(action.substr(5));
+        const auto nextId = action.substr(5);
+        const auto& nextScreen = mLayout->screens.at(nextId);
         const auto alreadyOpen = std::find_if(mStack.begin(), mStack.end(), [&](const ScreenEntry& entry)
         {
             return entry.screen == &nextScreen;
         });
         if (alreadyOpen == mStack.end())
         {
-            mStack.push_back({&nextScreen});
+            mStack.push_back({nextId, &nextScreen});
             mButtons.clear();
             mPressedButton.reset();
         }
@@ -401,7 +498,7 @@ bool GameUI::RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinate
                 {
                     Activate("back");
                 }
-                else if (mScreens.contains("pause"))
+                else if (mLayout->screens.contains("pause"))
                 {
                     Activate("push:pause");
                 }
@@ -534,8 +631,8 @@ void GameUI::DrawMarkers(ImDrawList& draw, Engine& engine, ImVec2 size, float sc
     const float fontSize = 14.0f * scale;
     const auto font = ImGui::GetFont();
     std::vector<Bounds> badges;
-    badges.reserve(mMarkers.size());
-    for (const auto& marker : mMarkers)
+    badges.reserve(mLayout->markers.size());
+    for (const auto& marker : mLayout->markers)
     {
         const auto found = std::find_if(objects.begin(), objects.end(), [&](entt::entity entity)
         {
@@ -673,11 +770,17 @@ void GameUI::Draw(Engine& engine, int width, int height)
         }
     }
 
-    if (!mDiagnostic.empty())
+    const auto& diagnostic = mReloadError.empty() ? mDiagnostic : mReloadError;
+    if (!diagnostic.empty())
     {
-        draw.AddRectFilled({0, size.y * 0.49f - gap}, {size.x, size.y * 0.49f + 3 * gap}, PanelColor);
-        draw.AddText(font, 13 * scale, {gap, size.y * 0.49f - gap}, IM_COL32(255, 202, 120, 255),
-            mDiagnostic.c_str(), nullptr, size.x - 2 * gap);
+        const float width = std::min(size.x - 2 * gap, 680 * scale);
+        const float wrapWidth = width - 2 * gap;
+        const float fontSize = 14 * scale;
+        const float height = font->CalcTextSizeA(fontSize, FLT_MAX, wrapWidth, diagnostic.c_str()).y;
+        const ImVec2 origin{(size.x - width) / 2, 112 * scale};
+        draw.AddRectFilled(origin, {origin.x + width, origin.y + height + 2 * gap}, PanelColor, 4 * scale);
+        draw.AddText(font, fontSize, {origin.x + gap, origin.y + gap}, IM_COL32(255, 202, 120, 255),
+            diagnostic.c_str(), nullptr, wrapWidth);
     }
 
     ImGui::Render();
