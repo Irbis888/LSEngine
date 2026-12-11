@@ -28,11 +28,12 @@ private:
         bool Contains(ImVec2 point) const;
     };
 
+    static constexpr char DefaultLocale[] = "en";
+
     struct LocalizedText
     {
-        std::string english;
-        std::string russian;
-        const std::string& Get(bool russianSelected) const;
+        std::map<std::string, std::string, std::less<>> translations;
+        const std::string& Get(std::string_view locale) const;
     };
 
     struct Widget
@@ -45,7 +46,7 @@ private:
         std::string value;
         std::string display;
         bool disabled = false;
-        void SetLanguage(bool russianSelected);
+        void SetLanguage(std::string_view locale);
         void ValueChanged(const std::string& newValue);
     };
 
@@ -96,6 +97,7 @@ private:
 
     struct Layout
     {
+        std::vector<std::string> locales{ DefaultLocale, "ru" };
         std::map<std::string, Screen, std::less<>> screens;
         std::vector<Marker> markers;
         std::map<std::string, Value, std::less<>> values;
@@ -116,7 +118,8 @@ private:
     void Activate(const std::string& action);
     void StepCamera(int direction);
     void RefreshSettingsValues();
-    void ToggleLanguage();
+    void CycleLanguage();
+    void SetLocale(std::string locale);
     std::string Translate(std::string_view key, const char* fallback) const;
     void Warn(const std::string& message);
     void DrawMarkers(ImDrawList& draw, Engine& engine, ImVec2 size, float scale);
@@ -139,7 +142,7 @@ private:
     std::vector<Button> mButtons;
     ImVec2 mPointer{-1, -1};
     std::optional<size_t> mPressedButton;
-    bool mRussianSelected = false;
+    std::string mActiveLocale = DefaultLocale;
     bool mCameraDirty = true;
     int mCameraAngle = 0;
     bool mWideView = false;

@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -191,26 +192,48 @@ std::unique_ptr<GameUI::Layout> GameUI::ParseLayout(const std::string& source) c
     }
 
     auto layout = std::make_unique<Layout>();
+    if (const auto locales = document.find("locales"); locales != document.end())
+    {
+        if (!locales->is_array() || locales->empty())
+        {
+            throw std::runtime_error("locales must be a non-empty array");
+        }
+
+        layout->locales.clear();
+        for (const auto& localeSource : *locales)
+        {
+            auto locale = localeSource.get<std::string>();
+            if (locale.empty() || std::find(layout->locales.begin(), layout->locales.end(), locale) != layout->locales.end())
+            {
+                throw std::runtime_error("empty or duplicate locale code: " + locale);
+            }
+            layout->locales.push_back(std::move(locale));
+        }
+    }
+
     const auto readText = [&layout](const nlohmann::json& source, const std::string& id)
     {
         LocalizedText text;
         if (source.is_string())
         {
-            text.english = source.get<std::string>();
+            text.translations.emplace(DefaultLocale, source.get<std::string>());
         }
         else if (source.is_object())
         {
-            text.english = source.value("en", "");
-            text.russian = source.value("ru", "");
-            if (text.russian.empty())
+            for (const auto& [locale, translation] : source.items())
             {
-                layout->warnings.push_back("Missing RU translation: " + id);
+                auto value = translation.get<std::string>();
+                if (!value.empty())
+                {
+                    text.translations.emplace(locale, std::move(value));
+                }
             }
         }
-        if (text.english.empty())
+        auto& fallback = text.translations[DefaultLocale];
+        if (fallback.empty())
         {
-            text.english = "[Missing text: " + id + "]";
-            layout->warnings.push_back(text.english);
+            fallback = "[Missing text: " + id + "]";
+            layout->warnings.push_back(fallback);
         }
         return text;
     };
@@ -286,7 +309,6 @@ std::unique_ptr<GameUI::Layout> GameUI::ParseLayout(const std::string& source) c
                         widget.action.clear();
                     }
                 }
-                widget.SetLanguage(mRussianSelected);
             }
         }
     }
@@ -371,17 +393,20 @@ void GameUI::InstallLayout(std::unique_ptr<Layout> layout)
     {
         Warn(warning);
     }
-    RefreshSettingsValues();
+    const auto& locales = mLayout->locales;
+    const auto active = std::find(locales.begin(), locales.end(), mActiveLocale);
+    SetLocale(active == locales.end() ? locales.front() : *active);
 }
 
-const std::string& GameUI::LocalizedText::Get(bool russianSelected) const
+const std::string& GameUI::LocalizedText::Get(std::string_view locale) const
 {
-    return russianSelected && !russian.empty() ? russian : english;
+    const auto translation = translations.find(locale);
+    return translation == translations.end() ? translations.at(DefaultLocale) : translation->second;
 }
 
-void GameUI::Widget::SetLanguage(bool russianSelected)
+void GameUI::Widget::SetLanguage(std::string_view locale)
 {
-    label = text.Get(russianSelected);
+    label = text.Get(locale);
     if (disabled)
     {
         label += " [Unavailable]";
@@ -433,7 +458,7 @@ void GameUI::StepCamera(int direction)
 std::string GameUI::Translate(std::string_view key, const char* fallback) const
 {
     const auto found = mLayout->strings.find(key);
-    return found == mLayout->strings.end() ? fallback : found->second.Get(mRussianSelected);
+    return found == mLayout->strings.end() ? fallback : found->second.Get(mActiveLocale);
 }
 
 void GameUI::RefreshSettingsValues()
@@ -442,19 +467,35 @@ void GameUI::RefreshSettingsValues()
     Publish("cameraAngle", Translate(angleNames[mCameraAngle], angleNames[mCameraAngle]));
     const auto zoomName = mWideView ? "Wide" : "Standard";
     Publish("cameraZoom", Translate(zoomName, zoomName));
-    Publish("language", mRussianSelected ? "RU" : "EN");
+    std::string localeLabel = mActiveLocale;
+    std::transform(localeLabel.begin(), localeLabel.end(), localeLabel.begin(), [](unsigned char character)
+    {
+        return static_cast<char>(std::toupper(character));
+    });
+    Publish("language", std::move(localeLabel));
 }
 
-void GameUI::ToggleLanguage()
+void GameUI::CycleLanguage()
 {
-    mRussianSelected = !mRussianSelected;
+    const auto& locales = mLayout->locales;
+    auto next = std::find(locales.begin(), locales.end(), mActiveLocale);
+    if (next != locales.end())
+    {
+        ++next;
+    }
+    SetLocale(next == locales.end() ? locales.front() : *next);
+}
+
+void GameUI::SetLocale(std::string locale)
+{
+    mActiveLocale = std::move(locale);
     for (auto& [id, screen] : mLayout->screens)
     {
         for (auto& panel : screen.panels)
         {
             for (auto& widget : panel.widgets)
             {
-                widget.SetLanguage(mRussianSelected);
+                widget.SetLanguage(mActiveLocale);
             }
         }
     }
@@ -500,7 +541,7 @@ void GameUI::Activate(const std::string& action)
     }
     else if (action == "language")
     {
-        ToggleLanguage();
+        CycleLanguage();
     }
     else if (action == "exit")
     {
@@ -707,7 +748,7 @@ void GameUI::DrawMarkers(ImDrawList& draw, Engine& engine, ImVec2 size, float sc
         {
             continue;
         }
-        const auto& label = marker.text.Get(mRussianSelected);
+        const auto& label = marker.text.Get(mActiveLocale);
         const float width = font->CalcTextSizeA(fontSize, FLT_MAX, 0, label.c_str()).x;
         ImVec2 text{projected->x - width * 0.5f, projected->y - fontSize};
         Bounds badge{{text.x - 5 * scale, text.y - 3 * scale},
