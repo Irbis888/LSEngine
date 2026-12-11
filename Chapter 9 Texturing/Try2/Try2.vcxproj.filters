@@ -170,6 +170,9 @@
     <None Include="Games\BallField\game.json">
       <Filter>Games\BallField</Filter>
     </None>
+    <None Include="Games\BallField\ui.json">
+      <Filter>Games\BallField</Filter>
+    </None>
     <None Include="Games\BallField\Play.cmd">
       <Filter>Games\BallField</Filter>
     </None>
@@ -272,6 +275,12 @@
       <Filter>Engine</Filter>
     </ClCompile>
     <ClInclude Include="Application.h">
+      <Filter>Engine</Filter>
+    </ClInclude>
+    <ClCompile Include="GameUI.cpp">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClInclude Include="GameUI.h">
       <Filter>Engine</Filter>
     </ClInclude>
     <ClCompile Include="CameraControllerSystem.cpp">

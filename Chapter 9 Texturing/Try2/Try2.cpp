@@ -10,6 +10,7 @@
 #include "Editor/EditorContext.h"
 #include "Editor/EditorSceneIO.h"
 #include "AssetPaths.h"
+#include "GameUI.h"
 #include "Project.h"
 #include "ImageIO.h"
 #include "SceneSerializer.h"
@@ -70,13 +71,20 @@ class TestApp : public Application
 public:
     TestApp(HINSTANCE hInstance, bool scriptSmoke = false, const std::string& gameScene = {},
         const std::wstring& title = L"LS Engine", bool gameSmoke = false, bool terrainSmoke = false);
+    ~TestApp() override;
+    void LoadGameUI(const std::filesystem::path& path);
+    LRESULT MsgProc(HWND window, UINT message, WPARAM key, LPARAM coordinates) override;
     /*TestApp(const TestApp& rhs) = delete;
     TestApp& operator=(const TestApp& rhs) = delete;
     ~TestApp();*/
 
     //virtual bool Initialize()override;
     // Editor "Play" process: the window title shows the scene once Play has started.
-    void SetPlayWindow(const std::wstring& title) { mPlayTitle = title; mFreeCamera = true; }
+    void SetPlayWindow(const std::wstring& title, bool freeCamera)
+    {
+        mPlayTitle = title;
+        mFreeCamera = freeCamera;
+    }
     // End-to-end project check: "create" (new scene + PNG texture + save + reload + Play
     // window + Stop) or "reopen" (startup scene from the project file + Play + close window).
     void SetEditorStartupScene(const std::string& path)
@@ -94,6 +102,7 @@ public:
     void SetProjectSmoke(const std::string& mode) { mProjectSmoke = mode; }
 
 private:
+    std::unique_ptr<GameUI> mGameUI;
     std::unique_ptr<EditorValidation> mEditorValidation;
     void AfterEditorUI() override
     {
@@ -115,6 +124,14 @@ private:
     }
     void AfterOverlay() override
     {
+        if (mGameUI)
+        {
+            mGameUI->Tick(mEngine->GetScripts().IsHotReloadEnabled());
+        }
+        if (mGameUI && !mMinimized && !mResizing)
+        {
+            mGameUI->Draw(*mEngine, mClientWidth, mClientHeight);
+        }
         if (mEditorValidation)
         {
             mEditorValidation->AfterOverlay(*static_cast<D3DRenderAdapter*>(mRenderAdapter.get()));
@@ -163,6 +180,32 @@ TestApp::TestApp(HINSTANCE hInstance, bool scriptSmoke, const std::string& gameS
 }
 
 
+TestApp::~TestApp()
+{
+    if (mGameUI)
+    {
+        mEngine->GetScripts().GetRuntime().SetUiPublisher({});
+    }
+}
+
+void TestApp::LoadGameUI(const std::filesystem::path& path)
+{
+    mGameUI = std::make_unique<GameUI>(path, *static_cast<D3DRenderAdapter*>(mRenderAdapter.get()));
+    mEngine->GetScripts().GetRuntime().SetUiPublisher([this](std::string_view key, std::string value)
+    {
+        mGameUI->Publish(key, std::move(value));
+    });
+}
+
+LRESULT TestApp::MsgProc(HWND window, UINT message, WPARAM key, LPARAM coordinates)
+{
+    if (mGameUI && mGameUI->RouteInput(window, message, key, coordinates, mInput))
+    {
+        return 0;
+    }
+    return Application::MsgProc(window, message, key, coordinates);
+}
+
 // Blue (WASD) dribbles straight into the east goal while red (arrows) steps out of the way.
 InputState TestApp::GameSmokeInput() const
 {
@@ -175,6 +218,10 @@ InputState TestApp::GameSmokeInput() const
 void TestApp::PhysicsUpdate(const FrameContext& context)
 {
 	ZoneScopedN("PhysicsUpdate");
+    if (mGameUI && mGameUI->IsModal())
+    {
+        return;
+    }
     if (mGameSmoke && mEngine->IsPlaying())
     {
         auto scripted = context;
@@ -187,6 +234,10 @@ void TestApp::PhysicsUpdate(const FrameContext& context)
 void TestApp::Update(const FrameContext& context)
 {
 	ZoneScopedN("Update");
+    if (mGameUI && mGameUI->IsModal() && !mEngine->IsSceneLoading())
+    {
+        return;
+    }
     if (mScriptSmoke || mGameSmoke || mTerrainValidation) mTimer.Start(); // Hidden validation still needs a ticking clock.
     if (mGameSmoke)
     {
@@ -208,11 +259,18 @@ void TestApp::Update(const FrameContext& context)
         }
         catch(const std::exception& e){std::cerr<<"TERRAIN_SMOKE_FAIL: "<<e.what()<<std::endl;mTerrainValidation.reset();PostQuitMessage(2);}
     }
-    if (mStandalone && context.input.keysPressed[VK_ESCAPE]) PostQuitMessage(0);
+    if (mStandalone && !mGameUI && context.input.keysPressed[VK_ESCAPE])
+    {
+        PostQuitMessage(0);
+    }
 }
 void TestApp::Draw(const FrameContext& context)
 {
 	ZoneScopedN("Draw");
+    if (mGameUI && !mEngine->IsSceneLoading())
+    {
+        mGameUI->ApplyCamera(*mEngine);
+    }
 	FrameBenchmark& benchmark = FrameBenchmark::Instance();
 	benchmark.SetSceneReady(!mEngine->IsSceneLoading() && !mEngine->GetResources().HasPendingLoads());
 	benchmark.BeginDraw();
@@ -296,7 +354,8 @@ void TestApp::UpdatePlayWindowTitle()
     }
     else if (mEngine->IsPlaying())
     {
-        SetWindowTextW(mhMainWnd, (mPlayTitle + L" | Esc closes").c_str());
+        const auto controls = mGameUI ? L" | Esc pauses" : L" | Esc closes";
+        SetWindowTextW(mhMainWnd, (mPlayTitle + controls).c_str());
         mPlayTitleShown = true;
     }
 }
@@ -520,12 +579,13 @@ namespace
     //   Try2.exe --new-project <folder> [--name N] create a project, then open it in the editor
     //   --show-editor                              start with the editor UI visible (otherwise ~ toggles it)
     //   Try2.exe --play --project <p> [--scene S]  game window (what the editor's Play starts)
-    //            [--no-hot-reload]
+    //            [--play-manifest <game.json>] [--no-hot-reload]
     //   Try2.exe [--project <p>] --game <manifest> standalone game from a game.json manifest
     //   Test modes: --lua-smoke, --terrain-smoke, --game-smoke <manifest>, --project-smoke create|reopen
     struct Options
     {
         std::wstring project, newProject, projectName, scene, game;
+        std::wstring playManifest;
         bool play = false, noHotReload = false, gameSmoke = false, luaSmoke = false, terrainSmoke = false, showEditor = false;
         bool editorSmoke = false;
         bool editorPreview = false;
@@ -549,6 +609,7 @@ namespace
             else if (a == L"--new-project") o.newProject = value(i);
             else if (a == L"--name") o.projectName = value(i);
             else if (a == L"--play") o.play = true;
+            else if (a == L"--play-manifest") o.playManifest = value(i);
             else if (a == L"--scene") o.scene = value(i);
             else if (a == L"--no-hot-reload") o.noHotReload = true;
             else if (a == L"--show-editor") o.showEditor = true;
@@ -569,6 +630,10 @@ namespace
         }
         if (!o.project.empty() && !o.newProject.empty()) throw std::runtime_error("Use either --project or --new-project");
         if (o.play && !o.game.empty()) throw std::runtime_error("Use either --play or --game");
+        if (!o.playManifest.empty() && !o.play)
+        {
+            throw std::runtime_error("--play-manifest requires --play");
+        }
         return o;
     }
 }
@@ -601,17 +666,31 @@ int main(int argc, char** argv)
         Project::SetActive(project);
 
         std::string gameScene;
+        std::filesystem::path gameUI;
         std::wstring title = L"LS Engine | " + AssetPaths::FromUtf8(project.name).wstring();
-        if (!options.game.empty())
+        const auto& gameManifest = options.play ? options.playManifest : options.game;
+        if (!gameManifest.empty())
         {
-            const auto manifest = AssetPaths::Resolve(AssetPaths::FindRoot(), AssetPaths::ToUtf8(std::filesystem::path(options.game)));
+            const auto manifest = AssetPaths::Resolve(AssetPaths::FindRoot(), AssetPaths::ToUtf8(gameManifest));
             std::ifstream file(manifest);
             if (!file) throw std::runtime_error("Cannot open game manifest");
             const auto data = nlohmann::json::parse(file);
-            gameScene = data.at("scene").get<std::string>();
-            if (gameScene.empty()) throw std::runtime_error("Game scene must not be empty");
-            const auto controls = data.value("controls", "");
-            title = AssetPaths::FromUtf8(data.value("title", "LS Engine Game") + (controls.empty() ? "" : " | " + controls)).native();
+            if (!options.play)
+            {
+                gameScene = data.at("scene").get<std::string>();
+                if (gameScene.empty())
+                {
+                    throw std::runtime_error("Game scene must not be empty");
+                }
+                const auto controls = data.value("controls", "");
+                title = AssetPaths::FromUtf8(data.value("title", "LS Engine Game") +
+                    (controls.empty() ? "" : " | " + controls)).native();
+            }
+            const auto uiPath = AssetPaths::FromUtf8(data.value("ui", ""));
+            if (!uiPath.empty())
+            {
+                gameUI = manifest.parent_path() / uiPath;
+            }
         }
         std::wstring playTitle;
         if (options.play)
@@ -638,10 +717,17 @@ int main(int argc, char** argv)
                 ? "Scenes/MaterialRenderStatesDemo.json" : "Scenes/MaterialsDemo.json";
             theApp.SetEditorStartupScene(options.scene.empty() ? defaultScene : AssetPaths::ToUtf8(options.scene));
         }
-        if (options.play) theApp.SetPlayWindow(playTitle);
+        if (options.play)
+        {
+            theApp.SetPlayWindow(playTitle, gameUI.empty());
+        }
         if (!options.projectSmoke.empty()) theApp.SetProjectSmoke(options.projectSmoke);
         if (!theApp.Initialize())
             return 0;
+        if (!gameUI.empty())
+        {
+            theApp.LoadGameUI(gameUI);
+        }
         if (options.noHotReload) theApp.GetEngine()->GetScripts().SetHotReload(false);
 
         ImGuiBridge::SetEngine(theApp.GetEngine());

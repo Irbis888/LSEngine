@@ -130,6 +130,7 @@ struct ScriptRuntime::Impl
 	bool callback = false, allowEdges = false, captured = false;
 	entt::entity current = entt::null;
 	InputState input{};
+	std::function<void(std::string_view, std::string)> uiPublisher;
 	uint32_t instructionLimit = 200000;
 	lua_Integer randomSeed = 0;
 	lua_Unsigned nextEnvironmentSeed = 0;
@@ -454,6 +455,12 @@ struct ScriptRuntime::Impl
 		lua_newtable(state);
 		Function("IsKeyDown", Guard<Key<0>>); Function("IsKeyPressed", Guard<Key<1>>); Function("IsKeyReleased", Guard<Key<2>>);
 		lua_setfield(state, env, "Input");
+		if (uiPublisher)
+		{
+			lua_newtable(state);
+			Function("Publish", Guard<PublishUiValue>);
+			lua_setfield(state, env, "GameUI");
+		}
 		lua_newtable(state);
 		for (char key = 'A'; key <= 'Z'; ++key)
 		{
@@ -466,6 +473,16 @@ struct ScriptRuntime::Impl
 			lua_pushinteger(state, key); lua_setfield(state, -2, name);
 		}
 		lua_setfield(state, env, "Key");
+	}
+	static int PublishUiValue(lua_State* state)
+	{
+		auto& runtime = Self(state);
+		runtime.RequireCallback();
+		if (runtime.uiPublisher)
+		{
+			runtime.uiPublisher(String(state, 1), String(state, 2));
+		}
+		return 0;
 	}
 	static int Traceback(lua_State* s)
 	{
@@ -548,6 +565,12 @@ void ScriptRuntime::Unbind()
 {
 	mImpl->CheckThread(); ClearCommands(); mImpl->registry = nullptr; ++mImpl->generation;
 }
+void ScriptRuntime::SetUiPublisher(std::function<void(std::string_view, std::string)> publisher)
+{
+	mImpl->CheckThread();
+	mImpl->uiPublisher = std::move(publisher);
+}
+
 void ScriptRuntime::SetInput(const InputState& input, bool captured, bool allowEdges)
 {
 	mImpl->CheckThread(); mImpl->input = input; mImpl->captured = captured; mImpl->allowEdges = allowEdges;

@@ -6,6 +6,7 @@
 #include "ResourceManager.h"
 #include <map>
 #include <deque>
+#include <optional>
 #include <unordered_set>
 #include <tracy/TracyD3D12.hpp>
 
@@ -118,6 +119,7 @@ public:
     void EndGpuRegion() override;
 
     Dx12ImGuiBindings GetImGuiBindings() const;
+    std::optional<glm::vec2> ProjectScenePoint(glm::vec3 position) const;
 
 private:
     friend class EditorValidation;

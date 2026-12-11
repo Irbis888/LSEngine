@@ -1,0 +1,176 @@
+{
+  "bindings": [
+    "blueScore",
+    "redScore",
+    "cameraAngle",
+    "cameraZoom",
+    "language"
+  ],
+  "strings": {
+    "Center": { "en": "Center", "ru": "По центру" },
+    "Right": { "en": "Right", "ru": "Справа" },
+    "Left": { "en": "Left", "ru": "Слева" },
+    "Standard": { "en": "Standard", "ru": "Обычное" },
+    "Wide": { "en": "Wide", "ru": "Широкое" }
+  },
+  "templates": {
+    "menuButton": { "kind": "button" },
+    "score": { "kind": "label" },
+    "worldLabel": {
+      "height": 0.6
+    }
+  },
+  "screens": {
+    "hud": {
+      "panels": [
+        {
+          "anchor": "topLeft",
+          "width": 184,
+          "widgets": [
+            {
+              "id": "blue",
+              "template": "score",
+              "text": { "en": "BLUE", "ru": "СИНИЕ" },
+              "binding": "blueScore"
+            },
+            {
+              "id": "red",
+              "template": "score",
+              "text": { "en": "RED", "ru": "КРАСНЫЕ" },
+              "binding": "redScore"
+            }
+          ]
+        },
+        {
+          "anchor": "topRight",
+          "width": 150,
+          "widgets": [
+            {
+              "id": "pause",
+              "template": "menuButton",
+              "text": { "en": "Pause  [Esc]", "ru": "Пауза  [Esc]" },
+              "action": "push:pause"
+            }
+          ]
+        },
+        {
+          "anchor": "bottomLeft",
+          "width": 460,
+          "widgets": [
+            {
+              "id": "controls",
+              "text": { "en": "Blue  WASD + Shift   |   Red  Arrows + Enter", "ru": "Синие: WASD + Shift   |   Красные: стрелки + Enter" }
+            },
+            {
+              "id": "shortcuts",
+              "text": { "en": "R  Kickoff    |    Q / E  Rotate camera", "ru": "R  Розыгрыш    |    Q / E  Поворот камеры" }
+            }
+          ]
+        }
+      ]
+    },
+    "pause": {
+      "transitionMs": 200,
+      "panels": [
+        {
+          "anchor": "center",
+          "width": 252,
+          "widgets": [
+            {
+              "id": "pauseTitle",
+              "text": { "en": "MATCH PAUSED", "ru": "МАТЧ НА ПАУЗЕ" }
+            },
+            {
+              "id": "resume",
+              "template": "menuButton",
+              "text": { "en": "Resume", "ru": "Продолжить" },
+              "action": "back"
+            },
+            {
+              "id": "settings",
+              "template": "menuButton",
+              "text": { "en": "Settings", "ru": "Настройки" },
+              "action": "push:settings"
+            },
+            {
+              "id": "quit",
+              "template": "menuButton",
+              "text": { "en": "Exit game", "ru": "Выйти из игры" },
+              "action": "exit"
+            }
+          ]
+        }
+      ]
+    },
+    "settings": {
+      "transitionMs": 180,
+      "panels": [
+        {
+          "anchor": "center",
+          "width": 284,
+          "widgets": [
+            {
+              "id": "settingsTitle",
+              "text": { "en": "SETTINGS", "ru": "НАСТРОЙКИ" }
+            },
+            {
+              "id": "angle",
+              "template": "menuButton",
+              "text": { "en": "Camera angle", "ru": "Ракурс камеры" },
+              "binding": "cameraAngle",
+              "action": "orbit"
+            },
+            {
+              "id": "zoom",
+              "template": "menuButton",
+              "text": { "en": "Camera view", "ru": "Поле зрения" },
+              "binding": "cameraZoom",
+              "action": "zoom"
+            },
+            {
+              "id": "language",
+              "template": "menuButton",
+              "text": { "en": "Language", "ru": "Язык" },
+              "binding": "language",
+              "action": "language"
+            },
+            {
+              "id": "back",
+              "template": "menuButton",
+              "text": { "en": "Back", "ru": "Назад" },
+              "action": "back"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "markers": [
+    {
+      "template": "worldLabel",
+      "tag": "PlayerHead",
+      "text": { "en": "BLUE", "ru": "СИНИЕ" }
+    },
+    {
+      "template": "worldLabel",
+      "tag": "Player2Head",
+      "text": { "en": "RED", "ru": "КРАСНЫЕ" }
+    },
+    {
+      "template": "worldLabel",
+      "tag": "Ball",
+      "text": { "en": "BALL", "ru": "МЯЧ" },
+      "height": 0.95
+    },
+    {
+      "template": "worldLabel",
+      "tag": "WestCrossbar",
+      "text": { "en": "WEST GOAL", "ru": "ЗАПАДНЫЕ ВОРОТА" }
+    },
+    {
+      "template": "worldLabel",
+      "tag": "EastCrossbar",
+      "text": { "en": "EAST GOAL", "ru": "ВОСТОЧНЫЕ ВОРОТА" }
+    }
+  ]
+}
