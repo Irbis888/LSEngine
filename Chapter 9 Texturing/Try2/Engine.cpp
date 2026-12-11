@@ -131,6 +131,12 @@ void Engine::Shutdown()
 void Engine::Update(const FrameContext& context)
 {
     PumpSceneLoading();
+    if (!IsSceneLoading() && (mAnimationDemo.simulate || IsPlaying()))
+    {
+        const bool typing = ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
+        mAnimationDemo.Update(world.registry, GetSceneGeneration(), context.input,
+            glm::clamp(context.timer.DeltaTime(), 0.0f, 0.1f), IsPlaying(), typing);
+    }
     if(mTerrain)mTerrain->Update(world.registry,context);
     // Before the systems run, so a restarted script instance initializes in this frame's Sync.
     if (mScripts && !IsSceneLoading()) mScripts->PumpHotReload();
@@ -253,7 +259,7 @@ bool Engine::RestorePlaySnapshot(const std::string& path, std::string& outError)
 
 void Engine::Draw(const FrameContext& context)
 {
-    mAnimation.Update(world.registry, context.timer.DeltaTime(), IsPlaying());
+    mAnimation.Update(world.registry, context.timer.DeltaTime(), IsPlaying() || mAnimationDemo.simulate);
 	for (auto& system : renderSystems)
 	{
 		system->Update(world.registry, context);
@@ -365,6 +371,8 @@ void Engine::PumpSceneLoading()
         mRetiredWorld = std::make_unique<World>();
         mScripts->BeforeSceneChange();
         mTerrain->Reset();
+        mAnimationDemo.StopSimulation(world.registry, GetSceneGeneration());
+        mAnimation.ClearGraphCache();
         ++mSceneGeneration;
         world.registry.swap(mRetiredWorld->registry);
         mScripts->Bind(world.registry);

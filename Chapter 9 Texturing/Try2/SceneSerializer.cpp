@@ -1,4 +1,5 @@
 #include "SceneSerializer.h"
+#include "AnimationGraphJson.h"
 #include "AssetPaths.h"
 #include <cmath>
 #include <objbase.h>
@@ -758,7 +759,9 @@ namespace
             {"clip", animation.clip},
             {"playOnStart", animation.playOnStart},
             {"loop", animation.loop},
-            {"speed", animation.speed}
+            {"speed", animation.speed},
+            {"graph", animation.graph},
+            {"demoController", animation.demoController}
         };
     }
 
@@ -773,6 +776,8 @@ namespace
         settings.playOnStart = value.value("playOnStart", true);
         settings.loop = value.value("loop", true);
         settings.speed = value.value("speed", 1.0f);
+        settings.graph = value.value("graph", std::string());
+        settings.demoController = value.value("demoController", false);
         if (!std::isfinite(settings.speed) || settings.speed < 0.0f)
         {
             throw std::runtime_error("Animation speed must be finite and nonnegative");
@@ -1430,7 +1435,8 @@ namespace
                 throw std::runtime_error("unsupported resource version");
             }
             const auto type = document.at("type").get<std::string>();
-            if (type != "StaticMesh" && type != "Material" && type != "Texture")
+            if (type != "StaticMesh" && type != "Material" && type != "Texture" &&
+                type != AnimationStateMachine::ResourceType)
             {
                 throw std::runtime_error("unsupported resource type " + type);
             }
@@ -1632,6 +1638,43 @@ std::string ResourceManager::RegisterAssetSource(const std::filesystem::path& so
 void ResourceManager::RefreshAssetIndex()
 {
     mProjectAssets.Scan(mSearch->root);
+}
+
+AnimationStateMachine ResourceManager::LoadAnimationGraphAsset(const std::string& reference) const
+{
+    const auto file = ResolveProjectAsset(reference, AnimationStateMachine::ResourceType);
+    try
+    {
+        return ReadAnimationGraph(ReadResource(file).at("data"));
+    }
+    catch (const std::exception& error)
+    {
+        throw std::runtime_error(AssetPaths::ToUtf8(file) + ": " + error.what());
+    }
+}
+
+std::string ResourceManager::SaveAnimationGraphAsset(const std::string& reference, const AnimationStateMachine& graph)
+{
+    const auto data = WriteAnimationGraph(graph);
+    const auto file = reference.starts_with("uid:") ?
+        ResolveProjectAsset(reference, AnimationStateMachine::ResourceType) : ResolveAssetPath(reference);
+    if (!ProjectAssets::IsResource(file) || !AssetPaths::IsInside(AssetPaths::FindRoot(), file))
+    {
+        throw std::runtime_error("Choose a .lsres file inside the project");
+    }
+    const bool created = !std::filesystem::exists(file);
+    std::string uid = created ? ProjectAssets::NewUID() : ProjectAssets::Inspect(file).uid;
+    if (!created && ProjectAssets::Inspect(file).type != AnimationStateMachine::ResourceType)
+    {
+        throw std::runtime_error("The resource already belongs to a different asset type");
+    }
+    std::filesystem::create_directories(file.parent_path());
+    WriteResource(file, json{{"version", 2}, {"type", AnimationStateMachine::ResourceType}, {"uid", uid}, {"data", data}});
+    if (created)
+    {
+        RefreshAssetIndex();
+    }
+    return "uid:" + uid;
 }
 
 std::filesystem::path ResourceManager::ResolveProjectAsset(const std::string& reference, std::string_view type) const

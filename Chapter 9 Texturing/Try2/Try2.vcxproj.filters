@@ -229,6 +229,9 @@
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\InspectorPanel.cpp">
       <Filter>Editor</Filter>
     </ClCompile>
+    <ClCompile Include="$(IMGUI_WORKS)\src\Editor\AnimationGraphPanel.cpp">
+      <Filter>Editor</Filter>
+    </ClCompile>
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\LegendPanel.cpp">
       <Filter>Editor</Filter>
     </ClCompile>
@@ -239,6 +242,9 @@
       <Filter>Editor</Filter>
     </ClCompile>
     <ClCompile Include="$(IMGUI_WORKS)\ThirdParty\imgui\imgui.cpp">
+      <Filter>Editor\ThirdParty\ImGui</Filter>
+    </ClCompile>
+    <ClCompile Include="$(IMGUI_WORKS)\ThirdParty\imgui\misc\cpp\imgui_stdlib.cpp">
       <Filter>Editor\ThirdParty\ImGui</Filter>
     </ClCompile>
     <ClCompile Include="$(IMGUI_WORKS)\ThirdParty\imgui\imgui_demo.cpp">
@@ -316,6 +322,15 @@
       <ClCompile Include="AnimationSystem.cpp">
         <Filter>Engine</Filter>
       </ClCompile>
+    <ClCompile Include="AnimationGraphResource.cpp">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="AnimationGraphPlayback.cpp">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClCompile Include="AnimationDemoController.cpp">
+      <Filter>Engine</Filter>
+    </ClCompile>
       <ClCompile Include="SkeletalImport.cpp">
         <Filter>Engine</Filter>
       </ClCompile>
@@ -328,6 +343,15 @@
       <ClInclude Include="AnimationSystem.h">
         <Filter>Engine</Filter>
       </ClInclude>
+    <ClInclude Include="AnimationStateMachine.h">
+      <Filter>Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="AnimationGraphJson.h">
+      <Filter>Engine</Filter>
+    </ClInclude>
+    <ClInclude Include="AnimationDemoController.h">
+      <Filter>Engine</Filter>
+    </ClInclude>
       <ClInclude Include="SkeletalImport.h">
         <Filter>Engine</Filter>
       </ClInclude>

@@ -280,6 +280,8 @@ public:
     void SetMaterialRenderState(MaterialID id, const MaterialRenderState& state);
     // Instances load their parent chain first; a cycle or a broken parent throws with the file chain.
     MaterialID LoadMaterialAsset(const std::string& path);
+    AnimationStateMachine LoadAnimationGraphAsset(const std::string& reference) const;
+    std::string SaveAnimationGraphAsset(const std::string& reference, const AnimationStateMachine& graph);
     // Validates the parent chain before writing; the cached material and all its instances update.
     void SaveMaterialAsset(const std::string& path, const MaterialDesc& description);
     // Hot reload (main thread): re-reads every loaded .lsmaterial whose time or size changed on

@@ -181,6 +181,9 @@
     <ClCompile Include="ImageIO.cpp" />
     <ClCompile Include="ResourceManager.cpp" />
     <ClCompile Include="AnimationSystem.cpp" />
+    <ClCompile Include="AnimationGraphResource.cpp" />
+    <ClCompile Include="AnimationGraphPlayback.cpp" />
+    <ClCompile Include="AnimationDemoController.cpp" />
     <ClCompile Include="SkeletalImport.cpp" />
     <ClCompile Include="SceneFactory.cpp" />
     <ClCompile Include="SceneSerializer.cpp" />
@@ -194,10 +197,12 @@
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\EditorUI.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\HierarchyPanel.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\InspectorPanel.cpp" />
+    <ClCompile Include="$(IMGUI_WORKS)\src\Editor\AnimationGraphPanel.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\ViewportPanel.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\StatisticsPanel.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\GizmoController.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\ThirdParty\imgui\imgui.cpp" />
+    <ClCompile Include="$(IMGUI_WORKS)\ThirdParty\imgui\misc\cpp\imgui_stdlib.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\ThirdParty\imgui\imgui_draw.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\ThirdParty\imgui\imgui_tables.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\ThirdParty\imgui\imgui_widgets.cpp" />
@@ -237,6 +242,9 @@
     <ClInclude Include="ResourceManager.h" />
     <ClInclude Include="Animation.h" />
     <ClInclude Include="AnimationSystem.h" />
+    <ClInclude Include="AnimationStateMachine.h" />
+    <ClInclude Include="AnimationGraphJson.h" />
+    <ClInclude Include="AnimationDemoController.h" />
     <ClInclude Include="SkeletalImport.h" />
     <ClInclude Include="SceneFactory.h" />
     <ClInclude Include="SceneSerializer.h" />

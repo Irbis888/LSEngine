@@ -63,6 +63,7 @@ struct EditorContext
     bool showAssets = true;
     bool showConsole = true;
     bool showStatistics = false;
+    bool showAnimationGraph = false;
     bool showMaterialEditor = false;
     bool showLegend = false;
     bool showDemo = false;

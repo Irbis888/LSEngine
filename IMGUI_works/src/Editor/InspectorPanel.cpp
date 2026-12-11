@@ -235,6 +235,49 @@ namespace
         const auto* mesh = registry.try_get<MeshComponent>(entity);
         const auto* resource = mesh && mesh->meshID ? &context.resources->GetMesh(mesh->meshID) : nullptr;
         const auto* skeleton = resource ? resource->animation.get() : nullptr;
+        if (ImGui::BeginCombo("Playback source", animation->settings.graph.empty() ?
+            "Single clip" : "Animation State Machine"))
+        {
+            if (ImGui::Selectable("Single clip", animation->settings.graph.empty()))
+            {
+                animation->settings.graph.clear();
+                animation->Stop();
+            }
+            for (const auto& asset : context.resources->GetAssetIndex().Entries())
+            {
+                if (asset.type == AnimationStateMachine::ResourceType)
+                {
+                    const auto reference = "uid:" + asset.uid;
+                    const auto label = asset.name + "##" + asset.uid;
+                    if (ImGui::Selectable(label.c_str(), reference == animation->settings.graph))
+                    {
+                        animation->settings.graph = reference;
+                    }
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (!animation->diagnostic.empty())
+        {
+            ImGui::TextWrapped("%s", animation->diagnostic.c_str());
+        }
+        if (ImGui::Button("Open Animation State Machine"))
+        {
+            context.showAnimationGraph = true;
+        }
+        if (!animation->settings.graph.empty())
+        {
+            const auto state = animation->CurrentState();
+            ImGui::Text("Live state: %.*s", static_cast<int>(state.size()), state.empty() ? "" : state.data());
+            ImGui::Checkbox("Play on Start", &animation->settings.playOnStart);
+            ImGui::DragFloat("Speed", &animation->settings.speed, 0.05f, 0.0f, 16.0f,
+                "%.2fx", ImGuiSliderFlags_AlwaysClamp);
+            if (ImGui::Button("Remove Animation"))
+            {
+                registry.remove<AnimationComponent>(entity);
+            }
+            return;
+        }
         const auto* selected = skeleton ? skeleton->FindClip(animation->settings.clip) : nullptr;
         if (skeleton && !skeleton->clips.empty())
         {

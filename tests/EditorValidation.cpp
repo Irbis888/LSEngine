@@ -106,6 +106,11 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
         CheckAnimation(engine, renderer);
         return;
     }
+    if (preview && GetEnvironmentVariableW(L"LSENGINE_TEST_ANIMATION_GRAPH", nullptr, 0) != 0)
+    {
+        CheckAnimationGraph(engine, renderer);
+        return;
+    }
     if (preview)
     {
         wchar_t viewerResource[4096]{};
@@ -473,6 +478,293 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
     }
 }
 
+void EditorValidation::CheckAnimationGraph(Engine& engine, D3DRenderAdapter& renderer)
+{
+    auto& registry = engine.GetRegistry();
+    auto& animation = engine.GetAnimation();
+    auto& demo = engine.GetAnimationDemo();
+    auto& editor = *Editor_GetContext();
+    const auto controlled = Find(registry, "Zak - Player");
+    const auto second = Find(registry, "Zak - Walk");
+    auto& player = registry.get<AnimationComponent>(controlled);
+    auto& independent = registry.get<AnimationComponent>(second);
+    const auto meshID = registry.get<MeshComponent>(controlled).meshID;
+    const auto& mesh = engine.GetResources().GetMesh(meshID);
+    Check(mesh.state != ResourceState::Failed, mesh.error.c_str());
+    if (mesh.state != ResourceState::Ready || !player.graph.asset || player.palette.empty())
+    {
+        return;
+    }
+    if (stage == 2)
+    {
+        Check(player.CurrentState() == "Idle" && player.time == 0.0, "Reopened graph did not initialize to Idle");
+        Check(player.diagnostic.empty() && player.settings.graph == graphReference,
+            "Reopened scene lost the corrected graph assignment");
+        demo.simulate = true;
+        demo.overrideParameters = true;
+        editor.showAnimationGraph = true;
+        editor.showStatistics = true;
+        Editor_SelectEntity(editor, controlled);
+        frames = 0;
+        stage = 30;
+        return;
+    }
+    if (stage >= 30 && stage < 34)
+    {
+        const char* const files[] = {"walk-forward.bmp", "walk-backward.bmp", "walk-left.bmp", "walk-right.bmp"};
+        const glm::vec2 axes[] = {{1.05f, 0}, {-1.05f, 0}, {0, -1.05f}, {0, 1.05f}};
+        const int index = stage - 30;
+        if (frames == 0)
+        {
+            player.Play();
+            player.SetFloat("Forward", axes[index].x);
+            player.SetFloat("Lateral", axes[index].y);
+            player.SetBool("Moving", true);
+            animation.Update(registry, 0.3f, true);
+            animation.Update(registry, 0.3f, true);
+            player.graph.phase = 0.32;
+            player.Pause();
+            player.dirty = true;
+            animation.Update(registry, 0, true);
+        }
+        if (++frames == 3)
+        {
+            graphCaptureFilename = files[index];
+            frames = 0;
+            ++stage;
+        }
+        return;
+    }
+    if (stage == 34)
+    {
+        player.Play();
+        demo.overrideParameters = false;
+        demo.orbit = true;
+        frames = 0;
+        stage = 3;
+        return;
+    }
+    if (stage == 3)
+    {
+        if (player.CurrentState() != "Locomotion" || ++frames < 25)
+        {
+            return;
+        }
+        Check(animation.GetStatistics().active == 2, "Incorrect live animation instance count");
+        Check(renderer.mGeometries.contains(meshID), "Animated mesh did not reach renderer");
+        CheckDebugLayer(renderer);
+        std::cout << "ANIMATION_GRAPH_PASS active=" << animation.GetStatistics().active
+            << " animation_ms=" << animation.GetStatistics().milliseconds << " capture="
+            << AssetPaths::ToUtf8(output / "editor.bmp") << std::endl;
+        stage = 1;
+        return;
+    }
+    if (stage == 1)
+    {
+        PostQuitMessage(0);
+        stage = 10;
+        return;
+    }
+
+    Check(meshID == registry.get<MeshComponent>(second).meshID, "Zak actors do not share the mesh");
+    Check(mesh.animation->clips.size() == 18, "Missing imported lab clips");
+    graphReference = player.settings.graph;
+    const auto originalGraph = *player.graph.asset;
+    const auto originalTransform = registry.get<TransformComponent>(controlled);
+    const auto generation = engine.GetSceneGeneration();
+    demo.simulate = true;
+    animation.Update(registry, 0, true);
+    const auto step = [&](InputState input, int count = 1)
+    {
+        for (int frame = 0; frame < count; ++frame)
+        {
+            demo.Update(registry, generation, input, 1.0f / 60.0f, false, false);
+            animation.Update(registry, 1.0f / 60.0f, true);
+            std::fill(std::begin(input.keysPressed), std::end(input.keysPressed), false);
+        }
+    };
+    InputState forward;
+    forward.keys['W'] = true;
+    InputState back;
+    back.keys['S'] = true;
+    InputState right;
+    right.keys['D'] = true;
+    InputState left;
+    left.keys['A'] = true;
+    InputState diagonal = forward;
+    diagonal.keys['D'] = true;
+    const auto weight = [&](const char* clip)
+    {
+        float total = 0.0f;
+        for (const auto& entry : player.graph.weights)
+        {
+            if (entry.name == clip)
+            {
+                total += entry.weight;
+            }
+        }
+        return total;
+    };
+    step({});
+    Check(player.CurrentState() == "Idle", "Initial state is not Idle");
+    step(forward);
+    Check(player.CurrentState() == "Locomotion" && player.graph.duration > 0.0f &&
+        player.graph.elapsed == 0.0f, "Idle -> Locomotion did not start a cross-fade");
+    const auto atInterruption = player.palette;
+    InputState attack = forward;
+    attack.keysPressed[VK_SPACE] = true;
+    attack.keys[VK_SPACE] = true;
+    step(attack);
+    Check(player.CurrentState() == "Dagger Attack" && player.graph.interrupted, "Attack did not interrupt the fade");
+    for (size_t index = 0; index < atInterruption.size(); ++index)
+    {
+        Check(atInterruption[index].transform == player.palette[index].transform, "Interrupted fade jumped");
+    }
+    attack.keysPressed[VK_SPACE] = false;
+    step(attack, 75);
+    Check(player.CurrentState() == "Locomotion", "Held attack repeated or return ignored current movement");
+    step(forward, 20);
+    Check(player.graph.duration == 0.0f && weight("Walk") > 0.999f, "Forward blend or fade completion failed");
+    const auto forwardPose = player.palette;
+    step(back, 60);
+    Check(weight("Walk Backward") > 0.999f, "Backward input did not select the backward animation");
+    const auto backPose = player.palette;
+    step(right, 60);
+    Check(weight("Walk Right") > 0.999f, "Lateral input did not select the right animation");
+    const auto rightPose = player.palette;
+    step(left, 60);
+    Check(weight("Walk Left") > 0.999f, "Lateral input did not select the left animation");
+    const auto differentPose = [](const auto& first, const auto& second)
+    {
+        for (size_t index = 0; index < first.size(); ++index)
+        {
+            if (first[index].transform != second[index].transform)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    Check(differentPose(forwardPose, backPose) && differentPose(forwardPose, rightPose) &&
+        differentPose(rightPose, player.palette), "Directional samples produced the same pose");
+    step(diagonal);
+    float sum = 0.0f;
+    for (const auto& entry : player.graph.weights)
+    {
+        sum += entry.weight;
+    }
+    Check(weight("Walk") > 0.25f && weight("Walk Right") > 0.25f && std::abs(sum - 1.0f) < 1e-5f,
+        "Diagonal did not blend both axes with normalized weights");
+
+    InputState running = forward;
+    running.keys[VK_SHIFT] = true;
+    step(running);
+    Check(player.CurrentState() == "Run", "Run input did not change state");
+    InputState crouch;
+    crouch.keysPressed['2'] = true;
+    step(crouch);
+    Check(player.CurrentState() == "Crouch Idle", "Crouch idle did not activate");
+    step(forward);
+    Check(player.CurrentState() == "Crouch Walk", "Crouch walk did not activate");
+    InputState crawl = forward;
+    crawl.keysPressed['3'] = true;
+    step(crawl);
+    Check(player.CurrentState() == "Crawl", "Crawl did not activate");
+    step({});
+    Check(player.CurrentState() == "Crawl Idle", "Crawl idle did not activate");
+    InputState stand = forward;
+    stand.keysPressed['1'] = true;
+    step(stand);
+    Check(player.CurrentState() == "Locomotion", "Standing did not restore locomotion");
+    attack.keysPressed[VK_SPACE] = true;
+    step(attack);
+    step({}, 78);
+    Check(player.CurrentState() == "Idle", "Attack completion did not read released input");
+
+    independent.Pause();
+    const auto independentPose = independent.palette;
+    const double independentTime = independent.time;
+    player.settings.speed = 0.5f;
+    player.SetFloat("Forward", 1.05f);
+    player.SetBool("Moving", true);
+    animation.Update(registry, 1.0f / 60.0f, true);
+    Check(player.CurrentState() == "Locomotion", "Manual parameters did not drive the graph");
+    const double slowStart = player.graph.phase;
+    animation.Update(registry, 0.1f, true);
+    const double slowDelta = player.graph.phase - slowStart;
+    player.settings.speed = 2.0f;
+    animation.Update(registry, 0.1f, true);
+    Check(player.graph.phase - slowStart > slowDelta * 4.9, "Instance speed did not change the clock");
+    Check(independent.time == independentTime && !differentPose(independentPose, independent.palette),
+        "The second instance changed when editing the first");
+    independent.settings.graph = graphReference;
+    animation.Update(registry, 0, true);
+    Check(independent.graph.asset == player.graph.asset && independent.CurrentState() == "Idle",
+        "Two graph instances did not share the resource or start independently");
+    independent.Play();
+    independent.SetInt("Stance", 1);
+    animation.Update(registry, 0.1f, true);
+    Check(independent.CurrentState() == "Crouch Idle" && player.CurrentState() == "Locomotion",
+        "A graph parameter changed both instances");
+    independent.settings.graph.clear();
+    independent.Stop();
+
+    demo.orbit = true;
+    const auto beforeOrbit = registry.get<TransformComponent>(controlled).position;
+    step({}, 15);
+    const auto firstInput = player.graph.blendInput;
+    step({}, 25);
+    Check(glm::length(beforeOrbit - registry.get<TransformComponent>(controlled).position) > 0.2f &&
+        glm::length(firstInput - player.graph.blendInput) > 0.04f, "Orbit did not change actual movement and blend coordinates");
+    demo.StopSimulation(registry, generation);
+    registry.get<TransformComponent>(controlled) = originalTransform;
+    player.settings.speed = 1.0f;
+
+    output = std::filesystem::temp_directory_path() / ("LSAnimationGraph-" + std::to_string(GetCurrentProcessId()));
+    std::filesystem::create_directories(output);
+    const auto savedScene = output / "roundtrip.json";
+    std::string error;
+    if (!engine.SaveScene(AssetPaths::ToUtf8(savedScene), error))
+    {
+        throw std::runtime_error(error);
+    }
+    auto graph = originalGraph;
+    graph.states.front().clip = "__missing_lab_clip__";
+    const std::string trial = "Temp/AnimationGraphValidation-" + std::to_string(GetCurrentProcessId()) + ".lsres";
+    animation.SaveGraph(trial, graph);
+    player.settings.graph = trial;
+    animation.Update(registry, 0, false);
+    Check(player.diagnostic.find("__missing_lab_clip__") != std::string::npos && !player.palette.empty(),
+        "Missing clip did not diagnose and produce a fallback pose");
+    Check(player.graph.asset && player.graph.asset->initial == originalGraph.initial, "Invalid clip changed graph topology");
+    graph = originalGraph;
+    graph.requiredBones.push_back("__missing_lab_bone__");
+    animation.SaveGraph(trial, graph);
+    animation.Update(registry, 0, false);
+    Check(player.diagnostic.find("__missing_lab_bone__") != std::string::npos, "Incompatible skeleton was not detected");
+    graph = originalGraph;
+    for (auto& edge : graph.transitions)
+    {
+        if (edge.to == 2)
+        {
+            edge.duration = 0.0f;
+        }
+    }
+    animation.SaveGraph(trial, graph);
+    animation.Update(registry, 0, false);
+    Check(player.diagnostic.empty(), "Diagnostic remained after asset repair");
+    player.Play();
+    player.SetBool("Moving", true);
+    animation.Update(registry, 1.0f / 60.0f, false);
+    Check(player.CurrentState() == "Locomotion" && player.graph.duration == 0.0f, "Zero-second transition did not cut cleanly");
+    std::filesystem::remove(engine.GetResources().ResolveAssetPath(trial));
+    if (!engine.LoadScene(AssetPaths::ToUtf8(savedScene), error))
+    {
+        throw std::runtime_error(error);
+    }
+    stage = 2;
+}
+
 void EditorValidation::CheckAnimation(Engine& engine, D3DRenderAdapter& renderer)
 {
     auto& registry = engine.GetRegistry();
@@ -682,7 +974,8 @@ void EditorValidation::AfterOverlay(D3DRenderAdapter& renderer)
     const int captureStage = materialTest ? 31 : (preview ? 1 : 20);
     const bool captureMaterialEditor = materialTest && stage == 39 && frames >= 2 && Editor_GetContext()->materialPreviewMesh;
     const bool captureEditor = captureMaterialEditor || captureRenderStateEditor;
-    if ((!renderStateTest && stage != captureStage && !captureMaterialEditor) || capture || output.empty() ||
+    if ((!renderStateTest && stage != captureStage && !captureMaterialEditor && graphCaptureFilename.empty()) ||
+        capture || output.empty() ||
         ((materialTest || renderStateTest) && std::filesystem::is_regular_file(output / (captureEditor ? "material-editor.bmp" : "editor.bmp"))))
     {
         return;
@@ -731,8 +1024,9 @@ void EditorValidation::CaptureCompleted(D3DRenderAdapter& renderer)
     imageHeader.biHeight = -LONG(height);
     imageHeader.biPlanes = 1;
     imageHeader.biBitCount = 32;
-    const char* filename = (materialTest && stage == 39) || (renderStateTest && stage == 12)
-        ? "material-editor.bmp" : "editor.bmp";
+    const auto filename = graphCaptureFilename.empty() ?
+        ((materialTest && stage == 39) || (renderStateTest && stage == 12) ? "material-editor.bmp" : "editor.bmp") :
+        std::exchange(graphCaptureFilename, {});
     std::ofstream file(output / filename, std::ios::binary);
     file.write(reinterpret_cast<const char*>(&fileHeader), sizeof(fileHeader));
     file.write(reinterpret_cast<const char*>(&imageHeader), sizeof(imageHeader));

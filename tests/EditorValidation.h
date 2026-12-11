@@ -22,6 +22,9 @@ private:
     ComPtr<ID3D12Resource> capture;
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint = {};
     void CheckAnimation(Engine& engine, D3DRenderAdapter& renderer);
+    void CheckAnimationGraph(Engine& engine, D3DRenderAdapter& renderer);
+    std::string graphReference;
+    std::string graphCaptureFilename;
     void CheckMaterials(Engine& engine, D3DRenderAdapter& renderer);
     void CheckRenderStates(Engine& engine, D3DRenderAdapter& renderer);
     void CheckRenderStatePixels(const uint8_t* pixels, uint32_t rowPitch, uint32_t width, uint32_t height);
