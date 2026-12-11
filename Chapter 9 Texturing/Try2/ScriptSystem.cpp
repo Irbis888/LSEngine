@@ -138,6 +138,7 @@ void ScriptSystem::Update(entt::registry& registry, const FrameContext& context)
     ZoneScopedN("ScriptUpdate");
     if (!mPlaying || !mReady || mRegistry != &registry) return;
     mRuntime.SetInput(context.input, ImGuiBridge::WantsCaptureInput(), true);
+    mRuntime.SetClick(context.click);
     Sync();
     // Objects spawned by OnInit of instances started just now are complete before their OnUpdate.
     FlushSpawns();

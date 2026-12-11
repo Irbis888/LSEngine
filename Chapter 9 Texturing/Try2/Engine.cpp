@@ -77,7 +77,12 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
 	mJobs.Init(std::min<uint32_t>(15, hardwareThreads > 1 ? hardwareThreads - 1 : 1));
 	mResourceManager.InitLoading(mJobs);
 	mRenderAdapter->SetResourceManager(&mResourceManager);
-	if (!mStandalone || freeCamera) updateSystems.push_back(std::make_unique<CameraControllerSystem>([this] { return IsPlaying(); }));
+    if (!mStandalone || freeCamera)
+    {
+        updateSystems.push_back(std::make_unique<CameraControllerSystem>(
+            [this] { return IsPlaying(); },
+            [this] { return IsPlaying() && IsAnimationDemoUsingScript(); }));
+    }
     auto scripts = std::make_unique<ScriptSystem>(mAssetRoot);
     auto* scriptSystem = scripts.get();
     updateSystems.push_back(std::move(scripts));
@@ -156,7 +161,11 @@ void Engine::Update(const FrameContext& context)
 
 	for (auto& system : updateSystems)
 	{
-        if (system.get() == mScripts && IsSceneLoading()) continue;
+        if (system.get() == mScripts && (IsSceneLoading() ||
+            (mAnimationDemoOwnsScriptSession && mAnimationDemo.overrideParameters)))
+        {
+            continue;
+        }
 		system->Update(world.registry, context);
 	}
 }
@@ -242,6 +251,44 @@ bool Engine::BeginPlay(std::string& outError)
 }
 void Engine::EndPlay() { if (mScripts) mScripts->EndPlay(); }
 bool Engine::IsPlaying() const { return mScripts && mScripts->IsPlaying(); }
+
+bool Engine::IsAnimationDemoUsingScript()
+{
+    const auto entity = mAnimationDemo.ControlledEntity(world.registry);
+    if (entity == entt::null)
+    {
+        return false;
+    }
+    const auto* script = world.registry.try_get<ScriptComponent>(entity);
+    return script && script->enabled;
+}
+
+bool Engine::SetAnimationDemoSimulation(bool simulate, std::string& error)
+{
+    error.clear();
+    if (simulate && !mAnimationDemo.simulate)
+    {
+        if (IsAnimationDemoUsingScript() && !IsPlaying())
+        {
+            if (!BeginPlay(error))
+            {
+                return false;
+            }
+            mAnimationDemoOwnsScriptSession = true;
+        }
+        mAnimationDemo.simulate = true;
+    }
+    else if (!simulate)
+    {
+        if (mAnimationDemoOwnsScriptSession)
+        {
+            EndPlay();
+            mAnimationDemoOwnsScriptSession = false;
+        }
+        mAnimationDemo.StopSimulation(world.registry, GetSceneGeneration());
+    }
+    return true;
+}
 bool Engine::RestorePlaySnapshot(const std::string& path, std::string& outError)
 {
     EndPlay();
@@ -369,9 +416,10 @@ void Engine::PumpSceneLoading()
         // Finish retiring an older switch before exchanging registries again.
         if (mRetiredWorld) return;
         mRetiredWorld = std::make_unique<World>();
+        std::string simulationError;
+        SetAnimationDemoSimulation(false, simulationError);
         mScripts->BeforeSceneChange();
         mTerrain->Reset();
-        mAnimationDemo.StopSimulation(world.registry, GetSceneGeneration());
         mAnimation.ClearGraphCache();
         ++mSceneGeneration;
         world.registry.swap(mRetiredWorld->registry);

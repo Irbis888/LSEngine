@@ -535,6 +535,7 @@ void Editor_DrawAnimationGraph(EditorContext& context)
     auto& engine = *context.engine;
     auto& demo = engine.GetAnimationDemo();
     const auto controlled = demo.ControlledEntity(*context.registry);
+    const bool usesScript = engine.IsAnimationDemoUsingScript();
     auto entity = context.selected;
     if (demo.simulate || !context.registry->valid(entity) ||
         !context.registry->all_of<AnimationComponent>(entity))
@@ -545,13 +546,13 @@ void Editor_DrawAnimationGraph(EditorContext& context)
     {
         if (ImGui::Button(demo.simulate ? "Stop Simulation" : "Simulate in Editor"))
         {
-            if (demo.simulate)
+            std::string error;
+            if (!engine.SetAnimationDemoSimulation(!demo.simulate, error))
             {
-                demo.StopSimulation(*context.registry, engine.GetSceneGeneration());
+                context.statusMessage = error;
             }
-            else
+            else if (demo.simulate)
             {
-                demo.simulate = true;
                 context.showStatistics = true;
                 Editor_SelectEntity(context, controlled);
                 entity = controlled;
@@ -559,15 +560,25 @@ void Editor_DrawAnimationGraph(EditorContext& context)
         }
         ImGui::SameLine();
         ImGui::BeginDisabled(!demo.simulate);
-        if (ImGui::Button(demo.orbit ? "Stop orbit" : "Start orbit"))
+        if (!usesScript)
         {
-            demo.orbit = !demo.orbit;
+            if (ImGui::Button(demo.orbit ? "Stop orbit" : "Start orbit"))
+            {
+                demo.orbit = !demo.orbit;
+            }
+            ImGui::SameLine();
         }
-        ImGui::SameLine();
         ImGui::Checkbox("Manual parameters", &demo.overrideParameters);
         ImGui::SetItemTooltip("Suspend controller input to set graph parameters by hand.");
         ImGui::EndDisabled();
-        ImGui::TextUnformatted("W/S forward/back   A/D strafe   Shift run   1 stand   2 crouch   3 crawl   Space attack   O orbit");
+        if (usesScript)
+        {
+            ImGui::TextWrapped("Left click the ground in the Viewport or preview. Shift run, 1 stand, 2 crouch, 3 crawl, Space attack.");
+        }
+        else
+        {
+            ImGui::TextUnformatted("W/S forward/back   A/D strafe   Shift run   1 stand   2 crouch   3 crawl   Space attack   O orbit");
+        }
     }
     auto* instance = context.registry->valid(entity) ? context.registry->try_get<AnimationComponent>(entity) : nullptr;
     if (!instance)
@@ -692,15 +703,49 @@ void Editor_DrawAnimationGraph(EditorContext& context)
     }
     const float graphWidth = ImGui::GetContentRegionAvail().x * 0.61f;
     ImGui::BeginChild("Graph column", ImVec2(graphWidth, 0), ImGuiChildFlags_Borders);
+    const auto drawPreview = [&]
+    {
+        auto& sceneViewport = context.viewport;
+        const auto available = ImGui::GetContentRegionAvail();
+        const float aspect = sceneViewport.visible ?
+            static_cast<float>(sceneViewport.width) / sceneViewport.height : 1.65f;
+        const ImVec2 uvMinimum = sceneViewport.visible ? ImVec2(0, 0.30f) : ImVec2(0, 0);
+        const ImVec2 uvMaximum = sceneViewport.visible ? ImVec2(1, 0.89f) : ImVec2(1, 1);
+        const float verticalFraction = uvMaximum.y - uvMinimum.y;
+        const float previewWidth = (std::min)({420.0f, available.x,
+            (std::max)(110.0f, available.y - 28.0f) * aspect / verticalFraction});
+        if (previewWidth < 1.0f)
+        {
+            return;
+        }
+        const float previewHeight = previewWidth * verticalFraction / aspect;
+        if (!sceneViewport.visible)
+        {
+            const auto pixelScale = ImGui::GetIO().DisplayFramebufferScale;
+            sceneViewport.width = (std::max)(1u, static_cast<uint32_t>(previewWidth * pixelScale.x));
+            sceneViewport.height = (std::max)(1u, static_cast<uint32_t>(previewHeight * pixelScale.y));
+        }
+        const auto texture = engine.GetRenderer().ResizeEditorViewport(sceneViewport.width, sceneViewport.height);
+        sceneViewport.animationPreviewVisible = texture != 0;
+        if (!texture)
+        {
+            return;
+        }
+        ImGui::Image(ImTextureID(texture), ImVec2(previewWidth, previewHeight), uvMinimum, uvMaximum);
+        if (usesScript)
+        {
+            sceneViewport.animationPreviewHovered = ImGui::IsItemHovered();
+            sceneViewport.ReadImageClick(uvMinimum, uvMaximum);
+        }
+    };
+    if (demo.simulate && !context.viewport.visible)
+    {
+        drawPreview();
+    }
     DrawGraph(instance->graph, ImGui::GetContentRegionAvail().x);
     if (demo.simulate && context.viewport.visible)
     {
-        const auto texture = engine.GetRenderer().ResizeEditorViewport(context.viewport.width, context.viewport.height);
-        const float aspect = static_cast<float>(context.viewport.width) / context.viewport.height;
-        const auto available = ImGui::GetContentRegionAvail();
-        const float previewWidth = (std::min)({420.0f, available.x, (std::max)(110.0f, available.y - 28.0f) * aspect / 0.59f});
-        const float previewHeight = previewWidth * 0.59f / aspect;
-        ImGui::Image(ImTextureID(texture), ImVec2(previewWidth, previewHeight), ImVec2(0, 0.30f), ImVec2(1, 0.89f));
+        drawPreview();
     }
     EditParameters();
     ImGui::EndChild();

@@ -42,6 +42,7 @@ private:
     std::unique_ptr<TerrainSystem> mTerrain;
     AnimationSystem mAnimation{mResourceManager, mJobs};
     AnimationDemoController mAnimationDemo;
+    bool mAnimationDemoOwnsScriptSession = false;
 public:
     static constexpr const char* DefaultScenePath = "Scenes/TerrainDemo.json";
     Engine(IRenderAdapter* renderer, std::filesystem::path assetRoot = {});
@@ -103,6 +104,8 @@ public:
     {
         return mAnimationDemo;
     }
+    bool IsAnimationDemoUsingScript();
+    bool SetAnimationDemoSimulation(bool simulate, std::string& error);
     bool RestorePlaySnapshot(const std::string& path, std::string& outError);
     const std::filesystem::path& GetAssetRoot() const { return mAssetRoot; }
     const ProjectInfo& GetProject() const { return mProject; }

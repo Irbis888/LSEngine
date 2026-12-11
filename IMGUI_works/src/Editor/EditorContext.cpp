@@ -40,7 +40,8 @@ bool Editor_WantsInputCapture()
     {
         return true;
     }
-    return !viewport.cameraCaptured && !(viewport.visible && viewport.hovered && viewport.focused);
+    return !viewport.cameraCaptured && !viewport.animationPreviewHovered &&
+        !(viewport.visible && viewport.hovered && viewport.focused);
 }
 
 void Editor_SelectEntity(EditorContext& context, entt::entity entity)
@@ -64,4 +65,22 @@ bool EditorViewportState::ScreenToPixel(ImVec2 position, uint32_t& pixelX, uint3
     pixelX = std::min(width - 1, uint32_t((position.x - imageMinimum.x) * width / imageWidth));
     pixelY = std::min(height - 1, uint32_t((position.y - imageMinimum.y) * height / imageHeight));
     return true;
+}
+
+void EditorViewportState::ReadImageClick(ImVec2 uvMinimum, ImVec2 uvMaximum)
+{
+    if ((!visible && !animationPreviewVisible) ||
+        !ImGui::IsItemHovered() || !ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    {
+        return;
+    }
+
+    const auto minimum = ImGui::GetItemRectMin();
+    const auto maximum = ImGui::GetItemRectMax();
+    const auto mouse = ImGui::GetMousePos();
+    const float horizontal = (mouse.x - minimum.x) / (maximum.x - minimum.x);
+    const float vertical = (mouse.y - minimum.y) / (maximum.y - minimum.y);
+    sceneClick = glm::vec2(
+        glm::mix(uvMinimum.x, uvMaximum.x, horizontal),
+        glm::mix(uvMinimum.y, uvMaximum.y, vertical));
 }

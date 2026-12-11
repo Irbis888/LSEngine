@@ -111,6 +111,11 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
         CheckAnimationGraph(engine, renderer);
         return;
     }
+    if (preview && GetEnvironmentVariableW(L"LSENGINE_TEST_ZAK_CLICK", nullptr, 0) != 0)
+    {
+        CheckZakClickMove(engine, renderer);
+        return;
+    }
     if (preview)
     {
         wchar_t viewerResource[4096]{};
@@ -476,6 +481,113 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
         PostQuitMessage(0);
         stage = 10;
     }
+}
+
+void EditorValidation::CheckZakClickMove(Engine& engine, D3DRenderAdapter& renderer)
+{
+    auto& registry = engine.GetRegistry();
+    const auto zak = Find(registry, "Zak - Player");
+    const auto otherZak = Find(registry, "Zak - Walk");
+    auto& animation = registry.get<AnimationComponent>(zak);
+    if (!animation.graph.asset || animation.palette.empty())
+    {
+        return;
+    }
+    const auto initial = registry.get<TransformComponent>(zak);
+    const auto otherPosition = registry.get<TransformComponent>(otherZak).position;
+    const auto camera = Find(registry, "Camera");
+    const auto view = registry.get<TransformComponent>(camera);
+    const auto fov = registry.get<CameraComponent>(camera).fov;
+    const auto field = registry.get<TransformComponent>(Find(registry, "Ground"));
+    std::string error;
+    if (!engine.SetAnimationDemoSimulation(true, error))
+    {
+        throw std::runtime_error(error);
+    }
+    Check(engine.IsPlaying() && engine.IsAnimationDemoUsingScript(), "Lua did not start in Simulate in Editor");
+
+    // Project known ground coordinates, then exercise the engine -> Lua click ray in reverse.
+    constexpr float aspectRatio = 1.6f;
+    const auto project = [&](const glm::vec3& point)
+    {
+        using namespace DirectX;
+        const auto rotation = XMMatrixRotationRollPitchYaw(view.rotation.x, view.rotation.y, view.rotation.z);
+        const auto offset = point - view.position;
+        const auto local = XMVector3TransformNormal(XMVectorSet(offset.x, offset.y, offset.z, 0), XMMatrixTranspose(rotation));
+        const float tangent = std::tan(fov * 0.5f);
+        const float depth = XMVectorGetZ(local) * tangent;
+        return ViewportClick{{0.5f + XMVectorGetX(local) / (2 * depth * aspectRatio),
+            0.5f - XMVectorGetY(local) / (2 * depth)}, aspectRatio};
+    };
+
+    GameTimer timer;
+    timer.Reset();
+    FrameContext frame{timer, {}, 0.0f};
+    const auto update = [&]
+    {
+        Sleep(2);
+        timer.Tick();
+        const auto previous = registry.get<TransformComponent>(zak).position;
+        engine.Update(frame);
+        engine.GetAnimation().Update(registry, timer.DeltaTime(), engine.IsPlaying());
+        frame.click.reset();
+        const auto& transform = registry.get<TransformComponent>(zak);
+        const auto offset = transform.position - previous;
+        if (glm::length(offset) > 0.00001f)
+        {
+            const glm::vec3 forward{-std::sin(transform.rotation.y), 0.0f, -std::cos(transform.rotation.y)};
+            Check(glm::dot(glm::normalize(offset), forward) > 0.999f, "Zak moved sideways or backwards");
+            Check(std::abs(transform.position.y - initial.position.y) < 1e-5f, "Click altered the rig height");
+        }
+        const auto scriptError = engine.GetScripts().GetError(zak);
+        Check(scriptError.empty(), scriptError.c_str());
+    };
+
+    update();
+    frame.input.keys['W'] = true;
+    frame.input.keys['D'] = true;
+    update();
+    frame.input = {};
+    Check(registry.get<TransformComponent>(zak).position == initial.position, "WASD still moves Zak");
+    frame.click = ViewportClick{{0.5f, 0.0f}, aspectRatio};
+    update();
+    const auto outside = field.position + glm::vec3(0, 0, field.scale.z * 0.5f + 0.8f);
+    frame.click = project(outside);
+    update();
+    Check(registry.get<TransformComponent>(zak).position == initial.position, "Sky or outside-board click moved Zak");
+
+    const glm::vec3 first(initial.position.x + 0.45f, field.position.y, initial.position.z);
+    frame.click = project(first);
+    update();
+    Check(animation.CurrentState() == "Locomotion" && animation.graph.blendInput.y == 0.0f,
+        "Ground click did not drive forward-only locomotion");
+    Check(animation.graph.weights.front().name == "Walk" && animation.graph.weights.front().weight > 0.999f,
+        "Lua did not select the forward walk point");
+    const glm::vec3 second(initial.position.x - 0.16f, field.position.y, initial.position.z + 0.16f);
+    frame.click = project(second);
+    for (int step = 0; step < 160; ++step)
+    {
+        update();
+        if (animation.CurrentState() == "Idle")
+        {
+            break;
+        }
+    }
+    const auto destination = glm::vec3(second.x, initial.position.y, second.z);
+    Check(glm::length(registry.get<TransformComponent>(zak).position - destination) < 0.002f &&
+        animation.CurrentState() == "Idle", "Zak did not stop at the most recent in-bounds point");
+    Check(registry.get<TransformComponent>(otherZak).position == otherPosition &&
+        registry.get<TransformComponent>(camera).position == view.position &&
+        registry.get<TransformComponent>(camera).rotation == view.rotation, "Moving Zak changed the other actor or camera");
+    if (!engine.SetAnimationDemoSimulation(false, error))
+    {
+        throw std::runtime_error(error);
+    }
+    Check(!engine.IsPlaying() && registry.get<TransformComponent>(zak).position == initial.position,
+        "Stopping simulation did not restore the editor scene");
+    CheckDebugLayer(renderer);
+    std::cout << "ZAK_CLICK_TO_MOVE_PASS Lua simulation, invalid clicks, retarget, forward pose, arrival and reset" << std::endl;
+    PostQuitMessage(0);
 }
 
 void EditorValidation::CheckAnimationGraph(Engine& engine, D3DRenderAdapter& renderer)

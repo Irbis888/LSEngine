@@ -1,5 +1,6 @@
 #include "AnimationDemoController.h"
 #include "Animation.h"
+#include "ScriptComponent.h"
 #include <algorithm>
 #include <cmath>
 
@@ -63,6 +64,10 @@ void AnimationDemoController::Update(entt::registry& registry, uint64_t generati
         mEntity = entity;
         mOriginal = transform;
         mStance = 0;
+    }
+    if (const auto* script = registry.try_get<ScriptComponent>(entity); script && script->enabled)
+    {
+        return;
     }
     auto& animation = registry.get<AnimationComponent>(entity);
     if (overrideParameters || !animation.graph.asset)

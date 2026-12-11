@@ -3,6 +3,7 @@
 #include <entt/entt.hpp>
 #include <string>
 #include <cstdint>
+#include <optional>
 #include <imgui.h>
 #include <Commons.h>
 
@@ -35,13 +36,17 @@ struct EditorViewportState
     bool cameraCaptured = false;
     bool pointerDown = false;
     bool pointerDragged = false;
+    bool animationPreviewVisible = false;
+    bool animationPreviewHovered = false;
     ImVec2 pointerStart = {};
     uint64_t selectionRevision = 0;
     uint64_t pendingPick = 0;
     uint64_t sceneGeneration = 0;
     entt::entity observedSelection = entt::null;
+    std::optional<glm::vec2> sceneClick;
 
     bool ScreenToPixel(ImVec2 position, uint32_t& pixelX, uint32_t& pixelY) const;
+    void ReadImageClick(ImVec2 uvMinimum = {0, 0}, ImVec2 uvMaximum = {1, 1});
 };
 
 struct EditorContext

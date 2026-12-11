@@ -61,7 +61,11 @@ bool EditorPlayWindow::Start(EditorContext& ctx)
         return false;
     }
     if (!ctx.engine) { ctx.statusMessage = "Play failed: engine not bound."; return false; }
-    if (ctx.mode != EditorMode::Edit) { ctx.statusMessage = "Play failed: stop the in-editor simulation first."; return false; }
+    if (ctx.mode != EditorMode::Edit || ctx.engine->GetAnimationDemo().simulate)
+    {
+        ctx.statusMessage = "Play failed: stop the in-editor simulation first.";
+        return false;
+    }
     if (ctx.engine->IsSceneLoading()) { ctx.statusMessage = "Play failed: wait until the scene has loaded."; return false; }
     const auto& project = ctx.engine->GetProject();
     if (project.file.empty()) { ctx.statusMessage = "Play failed: the asset folder has no .lsproject file."; return false; }

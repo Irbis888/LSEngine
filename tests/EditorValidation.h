@@ -23,6 +23,7 @@ private:
     D3D12_PLACED_SUBRESOURCE_FOOTPRINT footprint = {};
     void CheckAnimation(Engine& engine, D3DRenderAdapter& renderer);
     void CheckAnimationGraph(Engine& engine, D3DRenderAdapter& renderer);
+    void CheckZakClickMove(Engine& engine, D3DRenderAdapter& renderer);
     std::string graphReference;
     std::string graphCaptureFilename;
     void CheckMaterials(Engine& engine, D3DRenderAdapter& renderer);
