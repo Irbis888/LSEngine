@@ -64,8 +64,16 @@ namespace
         }
     }
 
-    void Report(AnimationComponent& component, std::string message)
+    void Report(entt::registry& registry, entt::entity entity, AnimationComponent& component, std::string message)
     {
+        if (!message.empty())
+        {
+            const auto* tag = registry.try_get<TagComponent>(entity);
+            const auto* source = registry.try_get<MeshSourceComponent>(entity);
+            const auto name = tag ? tag->tag : std::to_string(entt::to_integral(entity));
+            const auto meshName = source ? source->mesh.path : std::string{};
+            message = name + " [mesh " + meshName + ", graph " + component.settings.graph + "]: " + message;
+        }
         if (component.diagnostic != message)
         {
             component.diagnostic = std::move(message);
@@ -112,9 +120,14 @@ namespace
         {
             const auto matches = std::count_if(skeleton.nodes.begin(), skeleton.nodes.end(),
                 [&](const SkeletonNode& node) { return node.name == bone; });
-            if (matches != 1)
+            if (matches == 0)
             {
-                instance.compatibilityError = "Incompatible skeleton: missing or ambiguous bone '" + bone + "'";
+                instance.compatibilityError = "Incompatible skeleton: required bone '" + bone + "' is missing";
+                break;
+            }
+            if (matches > 1)
+            {
+                instance.compatibilityError = "Incompatible skeleton: required bone '" + bone + "' matches multiple nodes";
                 break;
             }
         }
@@ -292,6 +305,25 @@ void AnimationComponent::SelectClip(const std::string& name)
     Play();
 }
 
+void AnimationComponent::SetGraphPreview(AnimationStateMachine preview)
+{
+    preview.Validate();
+    auto graph = std::make_shared<const AnimationStateMachine>(std::move(preview));
+    mPreviewReference = settings.graph;
+    mGraphPreview = std::move(graph);
+}
+
+void AnimationComponent::ClearGraphPreview()
+{
+    mGraphPreview.reset();
+    mPreviewReference.clear();
+}
+
+std::shared_ptr<const AnimationStateMachine> AnimationComponent::GraphPreview() const
+{
+    return mPreviewReference == settings.graph ? mGraphPreview : nullptr;
+}
+
 AnimationSystem::AnimationSystem(ResourceManager& resources, JobSystem& jobs)
     : mResources(resources), mJobs(jobs)
 {
@@ -369,6 +401,16 @@ void AnimationSystem::Update(entt::registry& registry, float deltaTime, bool gam
         }
         if (!meshID)
         {
+            std::string error;
+            if (mesh && !mesh->error.empty())
+            {
+                error = mesh->error;
+            }
+            else if (!player.settings.graph.empty())
+            {
+                error = "Incompatible skeleton: assign a skinned mesh to use this graph";
+            }
+            Report(registry, entity, player, std::move(error));
             continue;
         }
         const auto& resource = mResources.GetMesh(meshID);
@@ -379,18 +421,24 @@ void AnimationSystem::Update(entt::registry& registry, float deltaTime, bool gam
         {
             if (player.graph.boundReference != player.settings.graph)
             {
+                if (!player.GraphPreview())
+                {
+                    player.ClearGraphPreview();
+                }
                 player.graph = {};
                 player.graph.boundReference = player.settings.graph;
                 player.dirty = true;
             }
             const auto& graph = ResolveGraph(player.settings.graph);
+            const auto preview = player.GraphPreview();
+            const auto& asset = preview ? preview : graph.asset;
             error = graph.error;
-            compatible = graph.asset && skeleton;
+            compatible = asset && skeleton;
             if (compatible)
             {
-                if (player.graph.asset != graph.asset)
+                if (player.graph.asset != asset)
                 {
-                    BindGraph(player, graph.asset, *skeleton);
+                    BindGraph(player, asset, *skeleton);
                 }
                 compatible = player.graph.compatibilityError.empty();
                 error = compatible ? player.graph.validation : player.graph.compatibilityError;
@@ -400,6 +448,7 @@ void AnimationSystem::Update(entt::registry& registry, float deltaTime, bool gam
         {
             if (player.graph.asset || !player.graph.boundReference.empty())
             {
+                player.ClearGraphPreview();
                 player.graph = {};
                 player.dirty = true;
             }
@@ -412,15 +461,7 @@ void AnimationSystem::Update(entt::registry& registry, float deltaTime, bool gam
         {
             error = resource.error.empty() ? "Incompatible skeleton: mesh contains no skin" : resource.error;
         }
-        if (!error.empty())
-        {
-            const auto* tag = registry.try_get<TagComponent>(entity);
-            const auto* source = registry.try_get<MeshSourceComponent>(entity);
-            const auto name = tag ? tag->tag : std::to_string(entt::to_integral(entity));
-            const auto meshName = source ? source->mesh.path : std::string{};
-            error = name + " [mesh " + meshName + ", graph " + player.settings.graph + "]: " + error;
-        }
-        Report(player, std::move(error));
+        Report(registry, entity, player, std::move(error));
         if (skeleton)
         {
             mEvaluations.push_back({&player, skeleton.get(), compatible});

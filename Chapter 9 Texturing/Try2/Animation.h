@@ -152,8 +152,13 @@ struct AnimationComponent
     bool SetInt(std::string_view name, int value);
     bool Trigger(std::string_view name);
     std::string_view CurrentState() const;
+    void SetGraphPreview(AnimationStateMachine preview);
+    void ClearGraphPreview();
+    std::shared_ptr<const AnimationStateMachine> GraphPreview() const;
 
 private:
     bool SetParameter(std::string_view name, std::string_view type, double value);
+    std::shared_ptr<const AnimationStateMachine> mGraphPreview;
+    std::string mPreviewReference;
 };
 

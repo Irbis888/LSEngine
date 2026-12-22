@@ -116,6 +116,11 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
         CheckZakClickMove(engine, renderer);
         return;
     }
+    if (preview && GetEnvironmentVariableW(L"LSENGINE_TEST_ZAK_ANIMATION_ACCEPTANCE", nullptr, 0) != 0)
+    {
+        CheckZakAnimationAcceptance(engine, renderer);
+        return;
+    }
     if (preview)
     {
         wchar_t viewerResource[4096]{};
@@ -588,6 +593,150 @@ void EditorValidation::CheckZakClickMove(Engine& engine, D3DRenderAdapter& rende
     CheckDebugLayer(renderer);
     std::cout << "ZAK_CLICK_TO_MOVE_PASS Lua simulation, invalid clicks, retarget, forward pose, arrival and reset" << std::endl;
     PostQuitMessage(0);
+}
+
+void EditorValidation::CheckZakAnimationAcceptance(Engine& engine, D3DRenderAdapter& renderer)
+{
+    auto& editor = *Editor_GetContext();
+    editor.showAnimationGraph = true;
+    auto& registry = engine.GetRegistry();
+    auto& system = engine.GetAnimation();
+    const auto zak = Find(registry, "Zak - Player");
+    auto& player = registry.get<AnimationComponent>(zak);
+    auto& mesh = registry.get<MeshComponent>(zak);
+    if (!player.graph.asset || player.palette.empty())
+    {
+        return;
+    }
+
+    std::string error;
+    if (stage == 1)
+    {
+        PostQuitMessage(0);
+        stage = 10;
+        return;
+    }
+    if (stage == 2)
+    {
+        Check(player.CurrentState() == "Idle" && player.graph.phase == 0.0 && player.settings.speed == 1.0f &&
+            !player.GraphPreview() && player.diagnostic.empty() && !engine.IsPlaying(),
+            "Scene reload did not recreate the authored animation instance");
+        if (!engine.SetAnimationDemoSimulation(true, error))
+        {
+            throw std::runtime_error(error);
+        }
+        Editor_SelectEntity(editor, zak);
+        frames = 0;
+        stage = 3;
+        return;
+    }
+    if (stage == 3)
+    {
+        const auto statistics = system.GetStatistics();
+        if (statistics.active != 2)
+        {
+            return;
+        }
+        Check(std::isfinite(statistics.milliseconds) && statistics.milliseconds > 0.0 &&
+            player.CurrentState() == "Idle" && player.diagnostic.empty(), "Live counters or restarted animation are invalid");
+        animationCpuTotal += statistics.milliseconds;
+        if (++frames >= 30)
+        {
+            CheckDebugLayer(renderer);
+            std::cout << "ZAK_ANIMATION_ACCEPTANCE_PASS active=" << statistics.active
+                << " mean_cpu_ms=" << animationCpuTotal / frames << " frames=" << frames
+                << " artifacts=" << AssetPaths::ToUtf8(output) << std::endl;
+            stage = 1;
+        }
+        return;
+    }
+    if (stage == 40)
+    {
+        if (++frames >= 3)
+        {
+            graphCaptureFilename = "missing-clip.bmp";
+            stage = 41;
+        }
+        return;
+    }
+    if (stage == 41)
+    {
+        if (!engine.LoadScene(engine.GetScenePath(), error))
+        {
+            throw std::runtime_error(error);
+        }
+        stage = 2;
+        return;
+    }
+
+    Check(engine.IsAnimationDemoUsingScript(), "Expected the click-to-move Zak scene");
+    Editor_SelectEntity(editor, zak);
+    editor.showStatistics = true;
+    if (!engine.SetAnimationDemoSimulation(true, error))
+    {
+        throw std::runtime_error(error);
+    }
+    engine.GetAnimationDemo().overrideParameters = true;
+    system.Update(registry, 0.0f, true);
+    Check(player.SetFloat("Forward", 1.05f) && player.SetBool("Moving", true), "Cannot change runtime parameters");
+    system.Update(registry, 0.0f, true);
+    Check(player.CurrentState() == "Locomotion" && player.graph.duration > 0.0f, "Changing Moving did not enter locomotion");
+
+    player.settings.speed = 0.5f;
+    system.Update(registry, 0.1f, true);
+    const double slowAdvance = player.graph.phase;
+    player.settings.speed = 2.0f;
+    system.Update(registry, 0.1f, true);
+    const double fastAdvance = player.graph.phase - slowAdvance;
+    Check(slowAdvance > 0.0 && std::abs(fastAdvance / slowAdvance - 4.0) < 0.01,
+        "Playback speed did not change normalized time correctly");
+    Check(player.Trigger("Attack"), "Cannot issue the action trigger");
+    system.Update(registry, 0.0f, true);
+    system.Update(registry, 0.025f, true);
+    const auto& blend = player.graph;
+    Check(player.CurrentState() == "Dagger Attack" && blend.phase > 0.0 && blend.phase < 1.0 &&
+        blend.elapsed > 0.0f && blend.elapsed < blend.duration &&
+        !blend.sourceWeights.empty() && blend.sourceWeights.front().name == "Walk" &&
+        !blend.weights.empty() && blend.weights.front().name == "Dagger Attack",
+        "Action transition did not expose both live clip contributions");
+    for (int step = 0; step < 60 && player.CurrentState() != "Locomotion"; ++step)
+    {
+        system.Update(registry, 0.05f, true);
+    }
+    Check(player.CurrentState() == "Locomotion", "Action did not return to the previous locomotion");
+    Check(player.SetBool("Moving", false), "Cannot clear Moving");
+    system.Update(registry, 0.05f, true);
+    Check(player.CurrentState() == "Idle", "Changing Moving did not return to Idle");
+
+    const auto rig = mesh.meshID;
+    mesh.meshID = registry.get<MeshComponent>(Find(registry, "Ground")).meshID;
+    system.Update(registry, 0.0f, true);
+    Check(player.diagnostic.find("mesh contains no skin") != std::string::npos, "Unskinned mesh did not report incompatibility");
+    mesh.meshID = rig;
+    system.Update(registry, 0.0f, true);
+    const auto authored = *player.graph.asset;
+    auto invalidBone = authored;
+    invalidBone.requiredBones.emplace_back("__diagnostic_missing_bone__");
+    player.SetGraphPreview(std::move(invalidBone));
+    system.Update(registry, 0.0f, true);
+    Check(player.diagnostic.find("required bone '__diagnostic_missing_bone__' is missing") != std::string::npos &&
+        !player.palette.empty(), "Unknown bone did not report incompatibility with a bind pose fallback");
+
+    auto invalidClip = authored;
+    auto initial = std::find_if(invalidClip.states.begin(), invalidClip.states.end(),
+        [&](const AnimationState& state) { return state.id == invalidClip.initial; });
+    initial->clip = "__diagnostic_missing_clip__";
+    player.SetGraphPreview(std::move(invalidClip));
+    system.Update(registry, 0.0f, true);
+    Check(player.diagnostic.find("State 'Idle': clip '__diagnostic_missing_clip__' is missing") != std::string::npos &&
+        !player.palette.empty(), "Missing clip did not report its state or keep a renderable pose");
+    Check(system.LoadGraph(player.settings.graph)->FindState(authored.initial)->clip == "Idle",
+        "The diagnostic preview modified the shared graph");
+
+    output = std::filesystem::temp_directory_path() / ("LSZakAnimationAcceptance-" + std::to_string(GetCurrentProcessId()));
+    std::filesystem::create_directories(output);
+    frames = 0;
+    stage = 40;
 }
 
 void EditorValidation::CheckAnimationGraph(Engine& engine, D3DRenderAdapter& renderer)

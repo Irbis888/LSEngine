@@ -3,6 +3,7 @@
 #include <misc/cpp/imgui_stdlib.h>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace
 {
@@ -421,7 +422,23 @@ namespace
         }
     }
 
-    void DrawInstance(AnimationComponent& instance)
+    void DrawClipWeights(const std::vector<AnimationClipWeight>& clips, const SkeletalAnimation* skeleton,
+        float factor, const char* role)
+    {
+        for (const auto& clip : clips)
+        {
+            if (clip.weight < 0.0005f)
+            {
+                continue;
+            }
+            const char* name = clip.name.empty() ? "(empty clip name)" : clip.name.c_str();
+            const bool available = skeleton && !clip.name.empty() && skeleton->FindClip(clip.name);
+            ImGui::TextWrapped("%s%s%s", name, role, available ? "" : " - bind pose fallback");
+            ImGui::ProgressBar(clip.weight * factor, ImVec2(-1, ImGui::GetTextLineHeight()));
+        }
+    }
+
+    void DrawInstance(AnimationComponent& instance, const SkeletalAnimation* skeleton)
     {
         auto& player = instance.graph;
         const auto* state = CurrentNode(player);
@@ -444,43 +461,42 @@ namespace
         ImGui::DragFloat("Instance speed", &instance.settings.speed, 0.05f, 0.0f, 16.0f, "%.2fx", ImGuiSliderFlags_AlwaysClamp);
         if (!state)
         {
+            ImGui::TextDisabled("Waiting for a bound animation graph.");
             return;
         }
-        ImGui::Text("%s  |  Time %.3f / 1", state->name.c_str(), player.phase);
+        for (const auto& parameter : player.asset->parameters)
+        {
+            if (parameter.type == "trigger" && ImGui::Button(parameter.name.c_str()))
+            {
+                instance.Trigger(parameter.name);
+            }
+        }
+        ImGui::TextWrapped("State: %s", state->name.c_str());
+        if (!player.compatibilityError.empty())
+        {
+            ImGui::TextWrapped("Bind pose - graph evaluation is blocked by the incompatible skeleton.");
+            return;
+        }
+        char timeLabel[64];
+        std::snprintf(timeLabel, sizeof(timeLabel), "Normalized time %.3f / 1", player.phase);
+        ImGui::ProgressBar(static_cast<float>(player.phase), ImVec2(-1, 0), timeLabel);
         float progress = 1.0f;
         if (player.duration > 0.0f)
         {
             const auto* from = player.asset->FindState(player.previous);
-            ImGui::Text("From %s", player.interrupted ? "previous blended pose" : (from ? from->name.c_str() : "pose"));
+            ImGui::TextWrapped("Blending from %s", player.interrupted ? "previous blended pose" : (from ? from->name.c_str() : "pose"));
             progress = player.elapsed / player.duration;
-            ImGui::ProgressBar(progress, ImVec2(-1, 0));
+            DrawClipWeights(player.sourceWeights, skeleton, 1.0f - progress, " (outgoing)");
         }
-        if (state->blendSpace)
+        DrawClipWeights(player.weights, skeleton, progress, player.duration > 0.0f ? " (incoming)" : "");
+        if (state->blendSpace && ImGui::CollapsingHeader("Blend space plot"))
         {
             ImGui::Text("Velocity (local)  %.2f, %.2f", player.blendInput.x, player.blendInput.y);
             ImGui::PushID("live");
             BlendPlane(*state, player);
             ImGui::PopID();
         }
-        if (player.duration > 0.0f)
-        {
-            for (const auto& clip : player.sourceWeights)
-            {
-                const float weight = clip.weight * (1.0f - progress);
-                if (weight >= 0.0005f)
-                {
-                    ImGui::Text("%s  %.1f%% (out)", clip.name.c_str(), weight * 100.0f);
-                }
-            }
-        }
-        for (const auto& clip : player.weights)
-        {
-            const float weight = clip.weight * progress;
-            if (weight >= 0.0005f)
-            {
-                ImGui::Text("%s  %.1f%%", clip.name.c_str(), weight * 100.0f);
-            }
-        }
+        ImGui::SeparatorText("Parameters");
         for (size_t index = 0; index < player.parameters.size(); ++index)
         {
             const auto& parameter = player.asset->parameters[index];
@@ -508,10 +524,77 @@ namespace
                     instance.SetBool(parameter.name, value);
                 }
             }
-            if (parameter.type == "trigger" && ImGui::Button(parameter.name.c_str()))
+        }
+    }
+
+    void DrawDiagnostics(Engine& engine, AnimationComponent& instance)
+    {
+        ImGui::TextWrapped("Test the live instance. Reloading the scene restores the graph saved on disk.");
+        const bool testClip = ImGui::Button("Test missing clip");
+        const bool testBone = ImGui::Button("Test unknown bone");
+        if (testClip || testBone)
+        {
+            try
             {
-                instance.Trigger(parameter.name);
+                auto preview = *engine.GetAnimation().LoadGraph(editor.reference);
+                const int target = preview.FindState(instance.graph.current) ? instance.graph.current : preview.initial;
+                auto state = std::find_if(preview.states.begin(), preview.states.end(),
+                    [target](const AnimationState& candidate) { return candidate.id == target; });
+                if (testBone)
+                {
+                    preview.requiredBones.emplace_back("__diagnostic_missing_bone__");
+                }
+                else if (state->blendSpace)
+                {
+                    const auto& weights = instance.graph.weights;
+                    const auto dominant = std::max_element(weights.begin(), weights.end(),
+                        [](const AnimationClipWeight& left, const AnimationClipWeight& right)
+                        {
+                            return left.weight < right.weight;
+                        });
+                    auto point = state->points.begin();
+                    if (dominant != weights.end())
+                    {
+                        const auto found = std::find_if(state->points.begin(), state->points.end(),
+                            [&](const AnimationBlendPoint& candidate) { return candidate.clip == dominant->name; });
+                        if (found != state->points.end())
+                        {
+                            point = found;
+                        }
+                    }
+                    point->clip = "__diagnostic_missing_clip__";
+                }
+                else
+                {
+                    state->clip = "__diagnostic_missing_clip__";
+                }
+                instance.SetGraphPreview(std::move(preview));
+                editor.error.clear();
             }
+            catch (const std::exception& error)
+            {
+                editor.error = error.what();
+            }
+        }
+        ImGui::BeginDisabled(!instance.GraphPreview());
+        if (ImGui::Button("Clear test override"))
+        {
+            instance.ClearGraphPreview();
+        }
+        ImGui::EndDisabled();
+        ImGui::BeginDisabled(engine.IsSceneLoading() || engine.GetScenePath().empty());
+        if (ImGui::Button("Reload scene from disk"))
+        {
+            engine.LoadScene(engine.GetScenePath(), editor.error);
+        }
+        ImGui::EndDisabled();
+        if (instance.GraphPreview())
+        {
+            ImGui::TextDisabled("Test override active for this instance");
+        }
+        else if (instance.diagnostic.empty())
+        {
+            ImGui::TextDisabled("No animation errors");
         }
     }
 }
@@ -645,13 +728,18 @@ void Editor_DrawAnimationGraph(EditorContext& context)
     }
     if (!instance->diagnostic.empty())
     {
-        ImGui::TextColored(ImVec4(1, 0.57f, 0.42f, 1), "%s", instance->diagnostic.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1, 0.57f, 0.42f, 1));
+        ImGui::TextWrapped("%s", instance->diagnostic.c_str());
+        ImGui::PopStyleColor();
     }
     if (!editor.loaded)
     {
         ImGui::End();
         return;
     }
+    const auto& statistics = engine.GetAnimation().GetStatistics();
+    ImGui::Text("Active instances: %zu   Animation CPU: %.3f ms", statistics.active, statistics.milliseconds);
+    ImGui::SetItemTooltip("Latest CPU update, including graph evaluation, blending, palette and job wait. Excludes GPU skinning.");
     if (ImGui::Button("Save graph"))
     {
         try
@@ -738,7 +826,7 @@ void Editor_DrawAnimationGraph(EditorContext& context)
             sceneViewport.ReadImageClick(uvMinimum, uvMaximum);
         }
     };
-    if (demo.simulate && !context.viewport.visible)
+    if (!context.viewport.visible)
     {
         drawPreview();
     }
@@ -755,7 +843,12 @@ void Editor_DrawAnimationGraph(EditorContext& context)
     {
         if (ImGui::BeginTabItem("Live"))
         {
-            DrawInstance(*instance);
+            DrawInstance(*instance, skeleton);
+            ImGui::EndTabItem();
+        }
+        if (ImGui::BeginTabItem("Diagnostics"))
+        {
+            DrawDiagnostics(engine, *instance);
             ImGui::EndTabItem();
         }
         const ImGuiTabItemFlags selectionFlags = editor.dragging ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;

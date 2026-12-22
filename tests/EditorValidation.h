@@ -24,6 +24,8 @@ private:
     void CheckAnimation(Engine& engine, D3DRenderAdapter& renderer);
     void CheckAnimationGraph(Engine& engine, D3DRenderAdapter& renderer);
     void CheckZakClickMove(Engine& engine, D3DRenderAdapter& renderer);
+    void CheckZakAnimationAcceptance(Engine& engine, D3DRenderAdapter& renderer);
+    double animationCpuTotal = 0.0;
     std::string graphReference;
     std::string graphCaptureFilename;
     void CheckMaterials(Engine& engine, D3DRenderAdapter& renderer);
