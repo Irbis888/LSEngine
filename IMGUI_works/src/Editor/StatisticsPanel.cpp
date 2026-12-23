@@ -60,6 +60,10 @@ static void DrawStatisticsPanel(EditorContext& ctx, const FrameContext& frame)
 
     if (ctx.engine)
     {
+        const auto& animation = ctx.engine->GetAnimation().GetStatistics();
+        ImGui::Text("Active animation instances: %zu", animation.active);
+        ImGui::Text("AnimationSystem CPU phase: %.3f ms", animation.milliseconds);
+        ImGui::SetItemTooltip("Elapsed CPU-side phase: graph, sampling, blending, palette and job wait. Excludes GPU skinning.");
         const auto* renderer = dynamic_cast<const D3DRenderAdapter*>(&ctx.engine->GetRenderer());
         if (renderer)
         {

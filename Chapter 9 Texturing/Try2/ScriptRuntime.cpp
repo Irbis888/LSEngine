@@ -4,6 +4,7 @@
 #include <lua.h>
 #include <lauxlib.h>
 #include <lualib.h>
+#include <DirectXMath.h>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -130,6 +131,7 @@ struct ScriptRuntime::Impl
 	bool callback = false, allowEdges = false, captured = false;
 	entt::entity current = entt::null;
 	InputState input{};
+    std::optional<ViewportClick> click;
 	std::function<void(std::string_view, std::string)> uiPublisher;
 	uint32_t instructionLimit = 200000;
 	lua_Integer randomSeed = 0;
@@ -367,6 +369,68 @@ struct ScriptRuntime::Impl
 			(Edge == 1 ? self.input.keysPressed[code] : self.input.keysReleased[code]);
 		lua_pushboolean(s, !self.captured && value); return 1;
 	}
+    static int ClickRay(lua_State* state)
+    {
+        auto& self = Self(state);
+        self.RequireCallback();
+        if (!self.allowEdges || !self.click)
+        {
+            return 0;
+        }
+
+        const auto entity = self.Entity(state);
+        const auto& camera = self.ComponentOf<CameraComponent>(entity);
+        const auto& transform = self.ComponentOf<TransformComponent>(entity);
+        const auto& uv = self.click->viewportUV;
+        const float tangent = std::tan(camera.fov * 0.5f);
+        const float horizontal = (uv.x * 2.0f - 1.0f) * tangent * self.click->aspectRatio;
+        const float vertical = (1.0f - uv.y * 2.0f) * tangent;
+        const auto rotation = DirectX::XMMatrixRotationRollPitchYaw(
+            transform.rotation.x, transform.rotation.y, transform.rotation.z);
+        const auto viewDirection = DirectX::XMVectorSet(horizontal, vertical, 1.0f, 0.0f);
+        const auto direction = DirectX::XMVector3Normalize(DirectX::XMVector3TransformNormal(viewDirection, rotation));
+        DirectX::XMFLOAT3 worldDirection;
+        DirectX::XMStoreFloat3(&worldDirection, direction);
+        PushVector(state, transform.position);
+        PushVector(state, {worldDirection.x, worldDirection.y, worldDirection.z});
+        return 2;
+    }
+
+    static int SetAnimationParameter(lua_State* state)
+    {
+        auto& self = Self(state);
+        auto& animation = self.ComponentOf<AnimationComponent>(self.Entity(state));
+        const auto name = String(state, 2, 128);
+        bool updated = false;
+        if (lua_type(state, 3) == LUA_TBOOLEAN)
+        {
+            updated = animation.SetBool(name, lua_toboolean(state, 3) != 0);
+        }
+        else
+        {
+            const auto value = Number(state, 3);
+            if (value >= (std::numeric_limits<int>::min)() && value <= (std::numeric_limits<int>::max)() &&
+                std::trunc(value) == value)
+            {
+                updated = animation.SetInt(name, static_cast<int>(value));
+            }
+            if (!updated)
+            {
+                updated = animation.SetFloat(name, Float(state, 3));
+            }
+        }
+        lua_pushboolean(state, updated);
+        return 1;
+    }
+
+    static int TriggerAnimation(lua_State* state)
+    {
+        auto& self = Self(state);
+        auto& animation = self.ComponentOf<AnimationComponent>(self.Entity(state));
+        lua_pushboolean(state, animation.Trigger(String(state, 2, 128)));
+        return 1;
+    }
+
 	static int Log(lua_State* s)
 	{
 		auto& self = Self(s);
@@ -406,6 +470,8 @@ struct ScriptRuntime::Impl
 		Function("HasRigidbody", Guard<HasBody>); Function("GetVelocity", Guard<GetVelocity>);
 		Function("SetVelocity", Guard<SetVelocity>); Function("ApplyImpulse", Guard<Impulse>);
 		Function("Destroy", Guard<Destroy>); Function("SendEvent", Guard<Send>);
+        Function("SetAnimationParameter", Guard<SetAnimationParameter>);
+        Function("TriggerAnimation", Guard<TriggerAnimation>);
 		lua_pop(state, 1);
 	}
 	void Environment()
@@ -454,6 +520,7 @@ struct ScriptRuntime::Impl
 		Function("FindByName", Guard<Find>); Function("Spawn", Guard<SpawnPrefab>); lua_setfield(state, env, "Entity");
 		lua_newtable(state);
 		Function("IsKeyDown", Guard<Key<0>>); Function("IsKeyPressed", Guard<Key<1>>); Function("IsKeyReleased", Guard<Key<2>>);
+        Function("GetClickRay", Guard<ClickRay>);
 		lua_setfield(state, env, "Input");
 		if (uiPublisher)
 		{
@@ -574,6 +641,12 @@ void ScriptRuntime::SetUiPublisher(std::function<void(std::string_view, std::str
 void ScriptRuntime::SetInput(const InputState& input, bool captured, bool allowEdges)
 {
 	mImpl->CheckThread(); mImpl->input = input; mImpl->captured = captured; mImpl->allowEdges = allowEdges;
+}
+
+void ScriptRuntime::SetClick(std::optional<ViewportClick> click)
+{
+    mImpl->CheckThread();
+    mImpl->click = click;
 }
 ScriptRuntime::Description ScriptRuntime::Describe(const std::string& path)
 {

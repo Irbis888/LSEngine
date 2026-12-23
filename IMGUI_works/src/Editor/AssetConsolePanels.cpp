@@ -131,6 +131,8 @@ namespace
             return "Scene";
         case AssetBrowserKind::Prefab:
             return "Prefab";
+        case AssetBrowserKind::AnimationGraph:
+            return "Animation State Machine";
         case AssetBrowserKind::Script:
             return "Lua Script";
         case AssetBrowserKind::BrokenResource:
@@ -179,6 +181,10 @@ namespace
                 else if (resource.type == "Texture")
                 {
                     entry.kind = AssetBrowserKind::Texture;
+                }
+                else if (resource.type == AnimationStateMachine::ResourceType)
+                {
+                    entry.kind = AssetBrowserKind::AnimationGraph;
                 }
                 entry.name = resource.name;
                 entry.source = resource.source;
@@ -440,6 +446,22 @@ namespace
             break;
         case AssetBrowserKind::Material:
             Editor_OpenMaterial(context, entry.reference);
+            break;
+        case AssetBrowserKind::AnimationGraph:
+            if (context.registry)
+            {
+                const auto instances = context.registry->view<AnimationComponent>();
+                for (const auto entity : instances)
+                {
+                    if (instances.get<AnimationComponent>(entity).settings.graph == entry.reference)
+                    {
+                        Editor_SelectEntity(context, entity);
+                        context.showAnimationGraph = true;
+                        return false;
+                    }
+                }
+            }
+            context.statusMessage = "Assign this graph in an entity's Animation inspector to edit it with a mesh.";
             break;
         case AssetBrowserKind::Scene:
             if (Editor_CanEditComponents())

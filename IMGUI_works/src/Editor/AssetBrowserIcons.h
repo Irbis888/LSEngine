@@ -11,6 +11,7 @@ enum class AssetBrowserKind
     Texture,
     Scene,
     Prefab,
+    AnimationGraph,
     Script,
     BrokenResource
 };
@@ -84,8 +85,9 @@ inline void Editor_DrawAssetBrowserIcon(AssetBrowserKind kind, ImVec2 origin, fl
         break;
     }
     case AssetBrowserKind::Prefab:
+    case AssetBrowserKind::AnimationGraph:
     {
-        const ImU32 color = IM_COL32(181, 153, 247, 255);
+        const ImU32 color = kind == AssetBrowserKind::Prefab ? IM_COL32(181, 153, 247, 255) : IM_COL32(108, 222, 169, 255);
         draw.AddRect(point(8, 3), point(16, 9), color, 1.5f * scale, stroke);
         draw.AddRect(point(3, 16), point(10, 22), color, 1.5f * scale, stroke);
         draw.AddRect(point(14, 16), point(21, 22), color, 1.5f * scale, stroke);

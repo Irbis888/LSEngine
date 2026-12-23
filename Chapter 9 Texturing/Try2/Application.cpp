@@ -123,6 +123,7 @@ int Application::Run()
 			mFrameContext.physDT = fixed_dt;
 			mFrameContext.timer = mTimer;
 			mFrameContext.input = mInput;
+            mFrameContext.click.reset();
 
 			ImGuiBridge::ProcessInput(mInput);
 
@@ -144,7 +145,25 @@ int Application::Run()
                 ImGuiBridge::RenderEditorUI(mFrameContext);
                 AfterEditorUI();
                 const bool editorVisible = ImGuiBridge::IsVisible();
-                const bool sceneVisible = !editorVisible || Editor_GetContext()->viewport.visible;
+                const auto& viewport = Editor_GetContext()->viewport;
+                const bool sceneVisible = !editorVisible || viewport.visible || viewport.animationPreviewVisible;
+                if (editorVisible)
+                {
+                    if (sceneVisible && viewport.sceneClick && viewport.width && viewport.height)
+                    {
+                        const float aspectRatio = static_cast<float>(viewport.width) / viewport.height;
+                        mFrameContext.click = ViewportClick{*viewport.sceneClick, aspectRatio};
+                    }
+                }
+                else if (mFrameContext.input.mouseButtonsPressed[0] && mClientWidth > 0 && mClientHeight > 0)
+                {
+                    const glm::vec2 size(mClientWidth, mClientHeight);
+                    const glm::vec2 point(mFrameContext.input.mouseX, mFrameContext.input.mouseY);
+                    if (point.x >= 0.0f && point.y >= 0.0f && point.x < size.x && point.y < size.y)
+                    {
+                        mFrameContext.click = ViewportClick{(point + 0.5f) / size, size.x / size.y};
+                    }
+                }
                 Update(mFrameContext);
                 mRenderAdapter->BeginScene(editorVisible, sceneVisible);
                 if (sceneVisible)
@@ -334,6 +353,8 @@ LRESULT Application::MsgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 
 	case WM_LBUTTONDOWN:
 	{
+        mInput.mouseX = GET_X_LPARAM(lParam);
+        mInput.mouseY = GET_Y_LPARAM(lParam);
 		mInput.mouseButtons[0] = true;
 		mInput.mouseButtonsPressed[0] = true;
 		return 0;

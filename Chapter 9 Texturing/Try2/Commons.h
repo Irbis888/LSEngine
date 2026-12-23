@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <cassert>
 #include <iostream>
@@ -55,12 +56,19 @@ struct InputState
 };
 
 
+struct ViewportClick
+{
+    glm::vec2 viewportUV;
+    float aspectRatio;
+};
+
 struct FrameContext
 {
     GameTimer& timer;
     InputState input;
 
     float physDT;
+    std::optional<ViewportClick> click;
 };
 
 

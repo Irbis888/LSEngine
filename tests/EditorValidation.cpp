@@ -106,6 +106,21 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
         CheckAnimation(engine, renderer);
         return;
     }
+    if (preview && GetEnvironmentVariableW(L"LSENGINE_TEST_ANIMATION_GRAPH", nullptr, 0) != 0)
+    {
+        CheckAnimationGraph(engine, renderer);
+        return;
+    }
+    if (preview && GetEnvironmentVariableW(L"LSENGINE_TEST_ZAK_CLICK", nullptr, 0) != 0)
+    {
+        CheckZakClickMove(engine, renderer);
+        return;
+    }
+    if (preview && GetEnvironmentVariableW(L"LSENGINE_TEST_ZAK_ANIMATION_ACCEPTANCE", nullptr, 0) != 0)
+    {
+        CheckZakAnimationAcceptance(engine, renderer);
+        return;
+    }
     if (preview)
     {
         wchar_t viewerResource[4096]{};
@@ -473,6 +488,544 @@ void EditorValidation::Tick(Engine& engine, D3DRenderAdapter& renderer)
     }
 }
 
+void EditorValidation::CheckZakClickMove(Engine& engine, D3DRenderAdapter& renderer)
+{
+    auto& registry = engine.GetRegistry();
+    const auto zak = Find(registry, "Zak - Player");
+    const auto otherZak = Find(registry, "Zak - Walk");
+    auto& animation = registry.get<AnimationComponent>(zak);
+    if (!animation.graph.asset || animation.palette.empty())
+    {
+        return;
+    }
+    const auto initial = registry.get<TransformComponent>(zak);
+    const auto otherPosition = registry.get<TransformComponent>(otherZak).position;
+    const auto camera = Find(registry, "Camera");
+    const auto view = registry.get<TransformComponent>(camera);
+    const auto fov = registry.get<CameraComponent>(camera).fov;
+    const auto field = registry.get<TransformComponent>(Find(registry, "Ground"));
+    std::string error;
+    if (!engine.SetAnimationDemoSimulation(true, error))
+    {
+        throw std::runtime_error(error);
+    }
+    Check(engine.IsPlaying() && engine.IsAnimationDemoUsingScript(), "Lua did not start in Simulate in Editor");
+
+    // Project known ground coordinates, then exercise the engine -> Lua click ray in reverse.
+    constexpr float aspectRatio = 1.6f;
+    const auto project = [&](const glm::vec3& point)
+    {
+        using namespace DirectX;
+        const auto rotation = XMMatrixRotationRollPitchYaw(view.rotation.x, view.rotation.y, view.rotation.z);
+        const auto offset = point - view.position;
+        const auto local = XMVector3TransformNormal(XMVectorSet(offset.x, offset.y, offset.z, 0), XMMatrixTranspose(rotation));
+        const float tangent = std::tan(fov * 0.5f);
+        const float depth = XMVectorGetZ(local) * tangent;
+        return ViewportClick{{0.5f + XMVectorGetX(local) / (2 * depth * aspectRatio),
+            0.5f - XMVectorGetY(local) / (2 * depth)}, aspectRatio};
+    };
+
+    GameTimer timer;
+    timer.Reset();
+    FrameContext frame{timer, {}, 0.0f};
+    const auto update = [&]
+    {
+        Sleep(2);
+        timer.Tick();
+        const auto previous = registry.get<TransformComponent>(zak).position;
+        engine.Update(frame);
+        engine.GetAnimation().Update(registry, timer.DeltaTime(), engine.IsPlaying());
+        frame.click.reset();
+        const auto& transform = registry.get<TransformComponent>(zak);
+        const auto offset = transform.position - previous;
+        if (glm::length(offset) > 0.00001f)
+        {
+            const glm::vec3 forward{-std::sin(transform.rotation.y), 0.0f, -std::cos(transform.rotation.y)};
+            Check(glm::dot(glm::normalize(offset), forward) > 0.999f, "Zak moved sideways or backwards");
+            Check(std::abs(transform.position.y - initial.position.y) < 1e-5f, "Click altered the rig height");
+        }
+        const auto scriptError = engine.GetScripts().GetError(zak);
+        Check(scriptError.empty(), scriptError.c_str());
+    };
+
+    update();
+    frame.input.keys['W'] = true;
+    frame.input.keys['D'] = true;
+    update();
+    frame.input = {};
+    Check(registry.get<TransformComponent>(zak).position == initial.position, "WASD still moves Zak");
+    frame.click = ViewportClick{{0.5f, 0.0f}, aspectRatio};
+    update();
+    const auto outside = field.position + glm::vec3(0, 0, field.scale.z * 0.5f + 0.8f);
+    frame.click = project(outside);
+    update();
+    Check(registry.get<TransformComponent>(zak).position == initial.position, "Sky or outside-board click moved Zak");
+
+    const glm::vec3 first(initial.position.x + 0.45f, field.position.y, initial.position.z);
+    frame.click = project(first);
+    update();
+    Check(animation.CurrentState() == "Locomotion" && animation.graph.blendInput.y == 0.0f,
+        "Ground click did not drive forward-only locomotion");
+    Check(animation.graph.weights.front().name == "Walk" && animation.graph.weights.front().weight > 0.999f,
+        "Lua did not select the forward walk point");
+    const glm::vec3 second(initial.position.x - 0.16f, field.position.y, initial.position.z + 0.16f);
+    frame.click = project(second);
+    for (int step = 0; step < 160; ++step)
+    {
+        update();
+        if (animation.CurrentState() == "Idle")
+        {
+            break;
+        }
+    }
+    const auto destination = glm::vec3(second.x, initial.position.y, second.z);
+    Check(glm::length(registry.get<TransformComponent>(zak).position - destination) < 0.002f &&
+        animation.CurrentState() == "Idle", "Zak did not stop at the most recent in-bounds point");
+    Check(registry.get<TransformComponent>(otherZak).position == otherPosition &&
+        registry.get<TransformComponent>(camera).position == view.position &&
+        registry.get<TransformComponent>(camera).rotation == view.rotation, "Moving Zak changed the other actor or camera");
+    if (!engine.SetAnimationDemoSimulation(false, error))
+    {
+        throw std::runtime_error(error);
+    }
+    Check(!engine.IsPlaying() && registry.get<TransformComponent>(zak).position == initial.position,
+        "Stopping simulation did not restore the editor scene");
+    CheckDebugLayer(renderer);
+    std::cout << "ZAK_CLICK_TO_MOVE_PASS Lua simulation, invalid clicks, retarget, forward pose, arrival and reset" << std::endl;
+    PostQuitMessage(0);
+}
+
+void EditorValidation::CheckZakAnimationAcceptance(Engine& engine, D3DRenderAdapter& renderer)
+{
+    auto& editor = *Editor_GetContext();
+    editor.showAnimationGraph = true;
+    auto& registry = engine.GetRegistry();
+    auto& system = engine.GetAnimation();
+    const auto zak = Find(registry, "Zak - Player");
+    auto& player = registry.get<AnimationComponent>(zak);
+    auto& mesh = registry.get<MeshComponent>(zak);
+    if (!player.graph.asset || player.palette.empty())
+    {
+        return;
+    }
+
+    std::string error;
+    if (stage == 1)
+    {
+        PostQuitMessage(0);
+        stage = 10;
+        return;
+    }
+    if (stage == 2)
+    {
+        Check(player.CurrentState() == "Idle" && player.graph.phase == 0.0 && player.settings.speed == 1.0f &&
+            !player.GraphPreview() && player.diagnostic.empty() && !engine.IsPlaying(),
+            "Scene reload did not recreate the authored animation instance");
+        if (!engine.SetAnimationDemoSimulation(true, error))
+        {
+            throw std::runtime_error(error);
+        }
+        Editor_SelectEntity(editor, zak);
+        frames = 0;
+        stage = 3;
+        return;
+    }
+    if (stage == 3)
+    {
+        const auto statistics = system.GetStatistics();
+        if (statistics.active != 2)
+        {
+            return;
+        }
+        Check(std::isfinite(statistics.milliseconds) && statistics.milliseconds > 0.0 &&
+            player.CurrentState() == "Idle" && player.diagnostic.empty(), "Live counters or restarted animation are invalid");
+        animationCpuTotal += statistics.milliseconds;
+        if (++frames >= 30)
+        {
+            CheckDebugLayer(renderer);
+            std::cout << "ZAK_ANIMATION_ACCEPTANCE_PASS active=" << statistics.active
+                << " mean_cpu_ms=" << animationCpuTotal / frames << " frames=" << frames
+                << " artifacts=" << AssetPaths::ToUtf8(output) << std::endl;
+            stage = 1;
+        }
+        return;
+    }
+    if (stage == 40)
+    {
+        if (++frames >= 3)
+        {
+            graphCaptureFilename = "missing-clip.bmp";
+            stage = 41;
+        }
+        return;
+    }
+    if (stage == 41)
+    {
+        if (!engine.LoadScene(engine.GetScenePath(), error))
+        {
+            throw std::runtime_error(error);
+        }
+        stage = 2;
+        return;
+    }
+
+    Check(engine.IsAnimationDemoUsingScript(), "Expected the click-to-move Zak scene");
+    Editor_SelectEntity(editor, zak);
+    editor.showStatistics = true;
+    if (!engine.SetAnimationDemoSimulation(true, error))
+    {
+        throw std::runtime_error(error);
+    }
+    engine.GetAnimationDemo().overrideParameters = true;
+    system.Update(registry, 0.0f, true);
+    Check(player.SetFloat("Forward", 1.05f) && player.SetBool("Moving", true), "Cannot change runtime parameters");
+    system.Update(registry, 0.0f, true);
+    Check(player.CurrentState() == "Locomotion" && player.graph.duration > 0.0f, "Changing Moving did not enter locomotion");
+
+    player.settings.speed = 0.5f;
+    system.Update(registry, 0.1f, true);
+    const double slowAdvance = player.graph.phase;
+    player.settings.speed = 2.0f;
+    system.Update(registry, 0.1f, true);
+    const double fastAdvance = player.graph.phase - slowAdvance;
+    Check(slowAdvance > 0.0 && std::abs(fastAdvance / slowAdvance - 4.0) < 0.01,
+        "Playback speed did not change normalized time correctly");
+    Check(player.Trigger("Attack"), "Cannot issue the action trigger");
+    system.Update(registry, 0.0f, true);
+    system.Update(registry, 0.025f, true);
+    const auto& blend = player.graph;
+    Check(player.CurrentState() == "Dagger Attack" && blend.phase > 0.0 && blend.phase < 1.0 &&
+        blend.elapsed > 0.0f && blend.elapsed < blend.duration &&
+        !blend.sourceWeights.empty() && blend.sourceWeights.front().name == "Walk" &&
+        !blend.weights.empty() && blend.weights.front().name == "Dagger Attack",
+        "Action transition did not expose both live clip contributions");
+    for (int step = 0; step < 60 && player.CurrentState() != "Locomotion"; ++step)
+    {
+        system.Update(registry, 0.05f, true);
+    }
+    Check(player.CurrentState() == "Locomotion", "Action did not return to the previous locomotion");
+    Check(player.SetBool("Moving", false), "Cannot clear Moving");
+    system.Update(registry, 0.05f, true);
+    Check(player.CurrentState() == "Idle", "Changing Moving did not return to Idle");
+
+    const auto rig = mesh.meshID;
+    mesh.meshID = registry.get<MeshComponent>(Find(registry, "Ground")).meshID;
+    system.Update(registry, 0.0f, true);
+    Check(player.diagnostic.find("mesh contains no skin") != std::string::npos, "Unskinned mesh did not report incompatibility");
+    mesh.meshID = rig;
+    system.Update(registry, 0.0f, true);
+    const auto authored = *player.graph.asset;
+    auto invalidBone = authored;
+    invalidBone.requiredBones.emplace_back("__diagnostic_missing_bone__");
+    player.SetGraphPreview(std::move(invalidBone));
+    system.Update(registry, 0.0f, true);
+    Check(player.diagnostic.find("required bone '__diagnostic_missing_bone__' is missing") != std::string::npos &&
+        !player.palette.empty(), "Unknown bone did not report incompatibility with a bind pose fallback");
+
+    auto invalidClip = authored;
+    auto initial = std::find_if(invalidClip.states.begin(), invalidClip.states.end(),
+        [&](const AnimationState& state) { return state.id == invalidClip.initial; });
+    initial->clip = "__diagnostic_missing_clip__";
+    player.SetGraphPreview(std::move(invalidClip));
+    system.Update(registry, 0.0f, true);
+    Check(player.diagnostic.find("State 'Idle': clip '__diagnostic_missing_clip__' is missing") != std::string::npos &&
+        !player.palette.empty(), "Missing clip did not report its state or keep a renderable pose");
+    Check(system.LoadGraph(player.settings.graph)->FindState(authored.initial)->clip == "Idle",
+        "The diagnostic preview modified the shared graph");
+
+    output = std::filesystem::temp_directory_path() / ("LSZakAnimationAcceptance-" + std::to_string(GetCurrentProcessId()));
+    std::filesystem::create_directories(output);
+    frames = 0;
+    stage = 40;
+}
+
+void EditorValidation::CheckAnimationGraph(Engine& engine, D3DRenderAdapter& renderer)
+{
+    auto& registry = engine.GetRegistry();
+    auto& animation = engine.GetAnimation();
+    auto& demo = engine.GetAnimationDemo();
+    auto& editor = *Editor_GetContext();
+    const auto controlled = Find(registry, "Zak - Player");
+    const auto second = Find(registry, "Zak - Walk");
+    auto& player = registry.get<AnimationComponent>(controlled);
+    auto& independent = registry.get<AnimationComponent>(second);
+    const auto meshID = registry.get<MeshComponent>(controlled).meshID;
+    const auto& mesh = engine.GetResources().GetMesh(meshID);
+    Check(mesh.state != ResourceState::Failed, mesh.error.c_str());
+    if (mesh.state != ResourceState::Ready || !player.graph.asset || player.palette.empty())
+    {
+        return;
+    }
+    if (stage == 2)
+    {
+        Check(player.CurrentState() == "Idle" && player.time == 0.0, "Reopened graph did not initialize to Idle");
+        Check(player.diagnostic.empty() && player.settings.graph == graphReference,
+            "Reopened scene lost the corrected graph assignment");
+        demo.simulate = true;
+        demo.overrideParameters = true;
+        editor.showAnimationGraph = true;
+        editor.showStatistics = true;
+        Editor_SelectEntity(editor, controlled);
+        frames = 0;
+        stage = 30;
+        return;
+    }
+    if (stage >= 30 && stage < 34)
+    {
+        const char* const files[] = {"walk-forward.bmp", "walk-backward.bmp", "walk-left.bmp", "walk-right.bmp"};
+        const glm::vec2 axes[] = {{1.05f, 0}, {-1.05f, 0}, {0, -1.05f}, {0, 1.05f}};
+        const int index = stage - 30;
+        if (frames == 0)
+        {
+            player.Play();
+            player.SetFloat("Forward", axes[index].x);
+            player.SetFloat("Lateral", axes[index].y);
+            player.SetBool("Moving", true);
+            animation.Update(registry, 0.3f, true);
+            animation.Update(registry, 0.3f, true);
+            player.graph.phase = 0.32;
+            player.Pause();
+            player.dirty = true;
+            animation.Update(registry, 0, true);
+        }
+        if (++frames == 3)
+        {
+            graphCaptureFilename = files[index];
+            frames = 0;
+            ++stage;
+        }
+        return;
+    }
+    if (stage == 34)
+    {
+        player.Play();
+        demo.overrideParameters = false;
+        demo.orbit = true;
+        frames = 0;
+        stage = 3;
+        return;
+    }
+    if (stage == 3)
+    {
+        if (player.CurrentState() != "Locomotion" || ++frames < 25)
+        {
+            return;
+        }
+        Check(animation.GetStatistics().active == 2, "Incorrect live animation instance count");
+        Check(renderer.mGeometries.contains(meshID), "Animated mesh did not reach renderer");
+        CheckDebugLayer(renderer);
+        std::cout << "ANIMATION_GRAPH_PASS active=" << animation.GetStatistics().active
+            << " animation_ms=" << animation.GetStatistics().milliseconds << " capture="
+            << AssetPaths::ToUtf8(output / "editor.bmp") << std::endl;
+        stage = 1;
+        return;
+    }
+    if (stage == 1)
+    {
+        PostQuitMessage(0);
+        stage = 10;
+        return;
+    }
+
+    Check(meshID == registry.get<MeshComponent>(second).meshID, "Zak actors do not share the mesh");
+    Check(mesh.animation->clips.size() == 18, "Missing imported lab clips");
+    graphReference = player.settings.graph;
+    const auto originalGraph = *player.graph.asset;
+    const auto originalTransform = registry.get<TransformComponent>(controlled);
+    const auto generation = engine.GetSceneGeneration();
+    demo.simulate = true;
+    animation.Update(registry, 0, true);
+    const auto step = [&](InputState input, int count = 1)
+    {
+        for (int frame = 0; frame < count; ++frame)
+        {
+            demo.Update(registry, generation, input, 1.0f / 60.0f, false, false);
+            animation.Update(registry, 1.0f / 60.0f, true);
+            std::fill(std::begin(input.keysPressed), std::end(input.keysPressed), false);
+        }
+    };
+    InputState forward;
+    forward.keys['W'] = true;
+    InputState back;
+    back.keys['S'] = true;
+    InputState right;
+    right.keys['D'] = true;
+    InputState left;
+    left.keys['A'] = true;
+    InputState diagonal = forward;
+    diagonal.keys['D'] = true;
+    const auto weight = [&](const char* clip)
+    {
+        float total = 0.0f;
+        for (const auto& entry : player.graph.weights)
+        {
+            if (entry.name == clip)
+            {
+                total += entry.weight;
+            }
+        }
+        return total;
+    };
+    step({});
+    Check(player.CurrentState() == "Idle", "Initial state is not Idle");
+    step(forward);
+    Check(player.CurrentState() == "Locomotion" && player.graph.duration > 0.0f &&
+        player.graph.elapsed == 0.0f, "Idle -> Locomotion did not start a cross-fade");
+    const auto atInterruption = player.palette;
+    InputState attack = forward;
+    attack.keysPressed[VK_SPACE] = true;
+    attack.keys[VK_SPACE] = true;
+    step(attack);
+    Check(player.CurrentState() == "Dagger Attack" && player.graph.interrupted, "Attack did not interrupt the fade");
+    for (size_t index = 0; index < atInterruption.size(); ++index)
+    {
+        Check(atInterruption[index].transform == player.palette[index].transform, "Interrupted fade jumped");
+    }
+    attack.keysPressed[VK_SPACE] = false;
+    step(attack, 75);
+    Check(player.CurrentState() == "Locomotion", "Held attack repeated or return ignored current movement");
+    step(forward, 20);
+    Check(player.graph.duration == 0.0f && weight("Walk") > 0.999f, "Forward blend or fade completion failed");
+    const auto forwardPose = player.palette;
+    step(back, 60);
+    Check(weight("Walk Backward") > 0.999f, "Backward input did not select the backward animation");
+    const auto backPose = player.palette;
+    step(right, 60);
+    Check(weight("Walk Right") > 0.999f, "Lateral input did not select the right animation");
+    const auto rightPose = player.palette;
+    step(left, 60);
+    Check(weight("Walk Left") > 0.999f, "Lateral input did not select the left animation");
+    const auto differentPose = [](const auto& first, const auto& second)
+    {
+        for (size_t index = 0; index < first.size(); ++index)
+        {
+            if (first[index].transform != second[index].transform)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+    Check(differentPose(forwardPose, backPose) && differentPose(forwardPose, rightPose) &&
+        differentPose(rightPose, player.palette), "Directional samples produced the same pose");
+    step(diagonal);
+    float sum = 0.0f;
+    for (const auto& entry : player.graph.weights)
+    {
+        sum += entry.weight;
+    }
+    Check(weight("Walk") > 0.25f && weight("Walk Right") > 0.25f && std::abs(sum - 1.0f) < 1e-5f,
+        "Diagonal did not blend both axes with normalized weights");
+
+    InputState running = forward;
+    running.keys[VK_SHIFT] = true;
+    step(running);
+    Check(player.CurrentState() == "Run", "Run input did not change state");
+    InputState crouch;
+    crouch.keysPressed['2'] = true;
+    step(crouch);
+    Check(player.CurrentState() == "Crouch Idle", "Crouch idle did not activate");
+    step(forward);
+    Check(player.CurrentState() == "Crouch Walk", "Crouch walk did not activate");
+    InputState crawl = forward;
+    crawl.keysPressed['3'] = true;
+    step(crawl);
+    Check(player.CurrentState() == "Crawl", "Crawl did not activate");
+    step({});
+    Check(player.CurrentState() == "Crawl Idle", "Crawl idle did not activate");
+    InputState stand = forward;
+    stand.keysPressed['1'] = true;
+    step(stand);
+    Check(player.CurrentState() == "Locomotion", "Standing did not restore locomotion");
+    attack.keysPressed[VK_SPACE] = true;
+    step(attack);
+    step({}, 78);
+    Check(player.CurrentState() == "Idle", "Attack completion did not read released input");
+
+    independent.Pause();
+    const auto independentPose = independent.palette;
+    const double independentTime = independent.time;
+    player.settings.speed = 0.5f;
+    player.SetFloat("Forward", 1.05f);
+    player.SetBool("Moving", true);
+    animation.Update(registry, 1.0f / 60.0f, true);
+    Check(player.CurrentState() == "Locomotion", "Manual parameters did not drive the graph");
+    const double slowStart = player.graph.phase;
+    animation.Update(registry, 0.1f, true);
+    const double slowDelta = player.graph.phase - slowStart;
+    player.settings.speed = 2.0f;
+    animation.Update(registry, 0.1f, true);
+    Check(player.graph.phase - slowStart > slowDelta * 4.9, "Instance speed did not change the clock");
+    Check(independent.time == independentTime && !differentPose(independentPose, independent.palette),
+        "The second instance changed when editing the first");
+    independent.settings.graph = graphReference;
+    animation.Update(registry, 0, true);
+    Check(independent.graph.asset == player.graph.asset && independent.CurrentState() == "Idle",
+        "Two graph instances did not share the resource or start independently");
+    independent.Play();
+    independent.SetInt("Stance", 1);
+    animation.Update(registry, 0.1f, true);
+    Check(independent.CurrentState() == "Crouch Idle" && player.CurrentState() == "Locomotion",
+        "A graph parameter changed both instances");
+    independent.settings.graph.clear();
+    independent.Stop();
+
+    demo.orbit = true;
+    const auto beforeOrbit = registry.get<TransformComponent>(controlled).position;
+    step({}, 15);
+    const auto firstInput = player.graph.blendInput;
+    step({}, 25);
+    Check(glm::length(beforeOrbit - registry.get<TransformComponent>(controlled).position) > 0.2f &&
+        glm::length(firstInput - player.graph.blendInput) > 0.04f, "Orbit did not change actual movement and blend coordinates");
+    demo.StopSimulation(registry, generation);
+    registry.get<TransformComponent>(controlled) = originalTransform;
+    player.settings.speed = 1.0f;
+
+    output = std::filesystem::temp_directory_path() / ("LSAnimationGraph-" + std::to_string(GetCurrentProcessId()));
+    std::filesystem::create_directories(output);
+    const auto savedScene = output / "roundtrip.json";
+    std::string error;
+    if (!engine.SaveScene(AssetPaths::ToUtf8(savedScene), error))
+    {
+        throw std::runtime_error(error);
+    }
+    auto graph = originalGraph;
+    graph.states.front().clip = "__missing_lab_clip__";
+    const std::string trial = "Temp/AnimationGraphValidation-" + std::to_string(GetCurrentProcessId()) + ".lsres";
+    animation.SaveGraph(trial, graph);
+    player.settings.graph = trial;
+    animation.Update(registry, 0, false);
+    Check(player.diagnostic.find("__missing_lab_clip__") != std::string::npos && !player.palette.empty(),
+        "Missing clip did not diagnose and produce a fallback pose");
+    Check(player.graph.asset && player.graph.asset->initial == originalGraph.initial, "Invalid clip changed graph topology");
+    graph = originalGraph;
+    graph.requiredBones.push_back("__missing_lab_bone__");
+    animation.SaveGraph(trial, graph);
+    animation.Update(registry, 0, false);
+    Check(player.diagnostic.find("__missing_lab_bone__") != std::string::npos, "Incompatible skeleton was not detected");
+    graph = originalGraph;
+    for (auto& edge : graph.transitions)
+    {
+        if (edge.to == 2)
+        {
+            edge.duration = 0.0f;
+        }
+    }
+    animation.SaveGraph(trial, graph);
+    animation.Update(registry, 0, false);
+    Check(player.diagnostic.empty(), "Diagnostic remained after asset repair");
+    player.Play();
+    player.SetBool("Moving", true);
+    animation.Update(registry, 1.0f / 60.0f, false);
+    Check(player.CurrentState() == "Locomotion" && player.graph.duration == 0.0f, "Zero-second transition did not cut cleanly");
+    std::filesystem::remove(engine.GetResources().ResolveAssetPath(trial));
+    if (!engine.LoadScene(AssetPaths::ToUtf8(savedScene), error))
+    {
+        throw std::runtime_error(error);
+    }
+    stage = 2;
+}
+
 void EditorValidation::CheckAnimation(Engine& engine, D3DRenderAdapter& renderer)
 {
     auto& registry = engine.GetRegistry();
@@ -682,7 +1235,8 @@ void EditorValidation::AfterOverlay(D3DRenderAdapter& renderer)
     const int captureStage = materialTest ? 31 : (preview ? 1 : 20);
     const bool captureMaterialEditor = materialTest && stage == 39 && frames >= 2 && Editor_GetContext()->materialPreviewMesh;
     const bool captureEditor = captureMaterialEditor || captureRenderStateEditor;
-    if ((!renderStateTest && stage != captureStage && !captureMaterialEditor) || capture || output.empty() ||
+    if ((!renderStateTest && stage != captureStage && !captureMaterialEditor && graphCaptureFilename.empty()) ||
+        capture || output.empty() ||
         ((materialTest || renderStateTest) && std::filesystem::is_regular_file(output / (captureEditor ? "material-editor.bmp" : "editor.bmp"))))
     {
         return;
@@ -731,8 +1285,9 @@ void EditorValidation::CaptureCompleted(D3DRenderAdapter& renderer)
     imageHeader.biHeight = -LONG(height);
     imageHeader.biPlanes = 1;
     imageHeader.biBitCount = 32;
-    const char* filename = (materialTest && stage == 39) || (renderStateTest && stage == 12)
-        ? "material-editor.bmp" : "editor.bmp";
+    const auto filename = graphCaptureFilename.empty() ?
+        ((materialTest && stage == 39) || (renderStateTest && stage == 12) ? "material-editor.bmp" : "editor.bmp") :
+        std::exchange(graphCaptureFilename, {});
     std::ofstream file(output / filename, std::ios::binary);
     file.write(reinterpret_cast<const char*>(&fileHeader), sizeof(fileHeader));
     file.write(reinterpret_cast<const char*>(&imageHeader), sizeof(imageHeader));

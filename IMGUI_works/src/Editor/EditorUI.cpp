@@ -24,6 +24,7 @@ void Editor_DrawHierarchy(EditorContext& ctx);
 void Editor_DrawInspector(EditorContext& ctx);
 void Editor_DrawViewport(EditorContext& ctx);
 void Editor_DrawStatistics(EditorContext& ctx, const FrameContext& context);
+void Editor_DrawAnimationGraph(EditorContext& ctx);
 void Editor_DrawGizmoToolbar(EditorContext& ctx);
 void Editor_DrawLegend(EditorContext& ctx);
 void Editor_DrawAssetsAndConsole(EditorContext& ctx);
@@ -230,6 +231,7 @@ static void DrawMainMenu(EditorContext& ctx)
 
         ImGui::MenuItem("Statistics", nullptr, &ctx.showStatistics);
         ImGui::SetItemTooltip("FPS, frame time, entity counts, collisions.");
+        ImGui::MenuItem("Animation State Machine", nullptr, &ctx.showAnimationGraph);
 
         ImGui::MenuItem("Legend / Help", nullptr, &ctx.showLegend);
         ImGui::SetItemTooltip("Controls, abbreviations, and file paths.");
@@ -509,4 +511,5 @@ void Editor_RenderUI(const FrameContext& context)
     Editor_DrawAssetsAndConsole(ctx);
     Editor_DrawMaterialWindow(ctx);
     Editor_DrawMeshViewer(ctx);
+    Editor_DrawAnimationGraph(ctx);
 }

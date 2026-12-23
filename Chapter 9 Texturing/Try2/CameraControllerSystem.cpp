@@ -5,8 +5,10 @@
 
 void CameraControllerSystem::Update(entt::registry& reg, const FrameContext& context)
 {
-	if (ImGuiBridge::WantsCaptureInput())
-		return;
+    if ((mIsLocked && mIsLocked()) || ImGuiBridge::WantsCaptureInput())
+    {
+        return;
+    }
 
 	const InputState& input = context.input;
 	if (mIsPlaying && mIsPlaying() && !input.mouseButtons[0])

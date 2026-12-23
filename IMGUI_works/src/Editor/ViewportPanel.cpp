@@ -8,10 +8,15 @@
 void Editor_DrawViewport(EditorContext& context)
 {
     auto& viewport = context.viewport;
+    viewport.sceneClick.reset();
+    viewport.animationPreviewVisible = false;
+    viewport.animationPreviewHovered = false;
     viewport.visible = false;
     viewport.hovered = false;
     viewport.focused = false;
-    const bool gizmoEnabled = context.showViewport && Editor_CanEditComponents() &&
+    const bool clickToMove = context.engine && context.engine->GetAnimationDemo().simulate &&
+        context.engine->IsAnimationDemoUsingScript();
+    const bool gizmoEnabled = !clickToMove && context.showViewport && Editor_CanEditComponents() &&
         context.registry && context.selected != entt::null && context.registry->valid(context.selected) &&
         context.registry->all_of<TransformComponent>(context.selected) && !ImGui::GetIO().AppFocusLost;
     ImGuizmo::Enable(gizmoEnabled);
@@ -55,6 +60,10 @@ void Editor_DrawViewport(EditorContext& context)
     viewport.visible = texture != 0;
     viewport.hovered = ImGui::IsItemHovered();
     viewport.focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    if (!ImGuizmo::IsUsing())
+    {
+        viewport.ReadImageClick();
+    }
     for (auto entity : context.registry->view<CameraComponent>())
     {
         context.registry->get<CameraComponent>(entity).aspectRatio = float(viewport.width) / viewport.height;
@@ -88,7 +97,7 @@ void Editor_DrawViewport(EditorContext& context)
     {
         uint32_t pixelX = 0;
         uint32_t pixelY = 0;
-        if (!viewport.pointerDragged && viewport.hovered && !gizmoActive &&
+        if (!clickToMove && !viewport.pointerDragged && viewport.hovered && !gizmoActive &&
             !context.engine->IsSceneLoading() && viewport.ScreenToPixel(mousePosition, pixelX, pixelY))
         {
             viewport.pendingPick = ++viewport.selectionRevision;

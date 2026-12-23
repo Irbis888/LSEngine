@@ -439,7 +439,10 @@ struct ResourceManager::LoadingState
                 if (result.request.texture) result.image = ImageIO::Load(result.request.texturePath);
                 else result.model = DecodeModel(result.request.modelPath, *result.request.search, result.request.bakeNodes, result.request.nodes);
             }
-            catch (const std::exception& error) { result.error = error.what(); }
+            catch (const std::exception& error)
+            {
+                result.error = result.request.modelPath.empty() ? error.what() : result.request.modelPath + ": " + error.what();
+            }
             catch (...) { result.error = "Unknown CPU resource loading error"; }
             result.bytes = result.image.pixels.capacity() +
                 result.image.subresources.capacity() * sizeof(ImageSubresource);

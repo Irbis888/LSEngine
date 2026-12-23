@@ -5,6 +5,7 @@
 #include "ResourceManager.h"
 #include "JobSystem.h"
 #include "AnimationSystem.h"
+#include "AnimationDemoController.h"
 #include "Project.h"
 #include <chrono>
 #include <filesystem>
@@ -40,6 +41,8 @@ private:
 	ResourceManager mResourceManager;
     std::unique_ptr<TerrainSystem> mTerrain;
     AnimationSystem mAnimation{mResourceManager, mJobs};
+    AnimationDemoController mAnimationDemo;
+    bool mAnimationDemoOwnsScriptSession = false;
 public:
     static constexpr const char* DefaultScenePath = "Scenes/TerrainDemo.json";
     Engine(IRenderAdapter* renderer, std::filesystem::path assetRoot = {});
@@ -93,6 +96,16 @@ public:
     bool BeginPlay(std::string& outError);
     void EndPlay();
     bool IsPlaying() const;
+    AnimationSystem& GetAnimation()
+    {
+        return mAnimation;
+    }
+    AnimationDemoController& GetAnimationDemo()
+    {
+        return mAnimationDemo;
+    }
+    bool IsAnimationDemoUsingScript();
+    bool SetAnimationDemoSimulation(bool simulate, std::string& error);
     bool RestorePlaySnapshot(const std::string& path, std::string& outError);
     const std::filesystem::path& GetAssetRoot() const { return mAssetRoot; }
     const ProjectInfo& GetProject() const { return mProject; }

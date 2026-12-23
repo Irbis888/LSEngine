@@ -104,7 +104,16 @@ SkeletalImport::SkeletalImport(const aiScene& scene)
         for (unsigned channel = 0; channel < source.mNumChannels; ++channel)
         {
             const auto& keys = *source.mChannels[channel];
-            auto& track = clip.tracks[FindNode(keys.mNodeName.C_Str())];
+            uint32_t target = 0;
+            try
+            {
+                target = FindNode(keys.mNodeName.C_Str());
+            }
+            catch (const std::exception& error)
+            {
+                throw std::runtime_error("Clip '" + clip.name + "', animation track: " + error.what());
+            }
+            auto& track = clip.tracks[target];
             ImportKeys(track.translations, keys.mPositionKeys, keys.mNumPositionKeys, ticks, clip.duration);
             ImportKeys(track.rotations, keys.mRotationKeys, keys.mNumRotationKeys, ticks, clip.duration);
             ImportKeys(track.scales, keys.mScalingKeys, keys.mNumScalingKeys, ticks, clip.duration);
