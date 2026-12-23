@@ -147,6 +147,8 @@ private:
     std::unique_ptr<TerrainValidation> mTerrainValidation;
     void CheckScriptSmoke();
     void CheckGameSmoke();
+    void CheckBallfieldUISmoke();
+    int mUISmokeStage = 0;
     bool mGameSmoke = false;
     int mGameSteps = 0;
     float mBallMaxX = 0;
@@ -199,7 +201,15 @@ void TestApp::LoadGameUI(const std::filesystem::path& path)
 
 LRESULT TestApp::MsgProc(HWND window, UINT message, WPARAM key, LPARAM coordinates)
 {
+    if (mSceneUIPointer.Captured() && RouteSceneUI(window, message, coordinates))
+    {
+        return 0;
+    }
     if (mGameUI && mGameUI->RouteInput(window, message, key, coordinates, mInput))
+    {
+        return 0;
+    }
+    if (RouteSceneUI(window, message, coordinates))
     {
         return 0;
     }
@@ -518,12 +528,157 @@ void TestApp::CheckProjectSmoke()
     }
 }
 
+void TestApp::CheckBallfieldUISmoke()
+{
+    auto& registry = mEngine->GetRegistry();
+    const auto find = [&](std::string_view id) -> entt::entity
+    {
+        for (const auto entity : registry.view<RectTransformComponent>())
+        {
+            if (registry.get<RectTransformComponent>(entity).id == id)
+            {
+                return entity;
+            }
+        }
+        return entt::null;
+    };
+    const auto buttonEntity = find("ballfield-ui-button");
+    const auto imageEntity = find("ballfield-ui-image");
+    const auto labelEntity = find("ballfield-ui-label");
+    if (buttonEntity == entt::null || imageEntity == entt::null || labelEntity == entt::null)
+    {
+        throw std::runtime_error("Ballfield UI probe is missing");
+    }
+    const auto require = [](bool condition, const char* message)
+    {
+        if (!condition)
+        {
+            throw std::runtime_error(message);
+        }
+    };
+    auto& button = registry.get<UIButtonComponent>(buttonEntity);
+    auto& imageRect = registry.get<RectTransformComponent>(imageEntity);
+    if (mUISmokeStage == 0)
+    {
+        const auto texture = registry.get<UIImageComponent>(imageEntity).visual.texture;
+        const auto imageData = ImageIO::Load(mEngine->GetResources().ResolveTextureAsset(texture));
+        require(imageData.pixels[3] == 0 && imageData.pixels[(imageData.width * 20 + 20) * 4 + 3] > 0,
+            "Ballfield texture does not contain alpha");
+        for (const glm::vec2 viewport : {glm::vec2(800, 600), glm::vec2(1920, 1080), glm::vec2(2560, 1080)})
+        {
+            const auto layout = SceneUI::Layout(registry, viewport);
+            const auto element = std::find_if(layout.begin(), layout.end(), [&](const SceneUI::Element& item)
+            {
+                return item.entity == buttonEntity;
+            });
+            require(element != layout.end(), "Button missing from UI layout");
+            const auto center = element->Point(element->size * 0.5f);
+            require(center.x > viewport.x / 2 && center.x < viewport.x && center.y > viewport.y / 2 && center.y < viewport.y,
+                "UI anchors failed after resizing");
+            require(SceneUI::HitTest(registry, layout, center) == buttonEntity, "UI hit test disagrees with layout");
+        }
+        const glm::vec2 viewport(1280, 720);
+        const auto buttonCenter = [&]()
+        {
+            const auto layout = SceneUI::Layout(registry, viewport);
+            for (const auto& element : layout)
+            {
+                if (element.entity == buttonEntity)
+                {
+                    return element.Point(element.size * 0.5f);
+                }
+            }
+            throw std::runtime_error("Button missing from layout");
+        };
+        const auto center = buttonCenter();
+        imageRect.rotation = 23;
+        imageRect.scale = {0.8f, 0.9f};
+        require(buttonCenter() != center && SceneUI::HitTest(registry, SceneUI::Layout(registry, viewport), buttonCenter()) == buttonEntity,
+            "Child UI transformation or rotated hit test failed");
+        imageRect.rotation = 0;
+        imageRect.scale = {1, 1};
+        imageRect.visible = false;
+        require(SceneUI::HitTest(registry, SceneUI::Layout(registry, viewport), center) == entt::null, "Hidden parent received UI input");
+        imageRect.visible = true;
+        const auto blocker = registry.create();
+        auto& blockerRect = registry.emplace<RectTransformComponent>(blocker, registry.get<RectTransformComponent>(buttonEntity));
+        blockerRect.id = "ballfield-ui-smoke-blocker";
+        blockerRect.order = 2;
+        registry.emplace<UIButtonComponent>(blocker);
+        registry.get<UIButtonComponent>(blocker).states[0].color.a = 0;
+        require(SceneUI::HitTest(registry, SceneUI::Layout(registry, viewport), center) == blocker,
+            "Topmost transparent button did not block lower button");
+        registry.destroy(blocker);
+        SceneUI::Pointer pointer;
+        require(pointer.Update(*mEngine, viewport, center, false, false, false) && button.state == UIButtonState::Hover,
+            "UI hover did not capture input");
+        require(pointer.Update(*mEngine, viewport, center, true, false, true) && button.state == UIButtonState::Pressed,
+            "UI press failed");
+        require(pointer.Update(*mEngine, viewport, {0, 0}, false, true, false) && button.state == UIButtonState::Normal,
+            "UI release outside failed to consume captured input");
+        button.interactable = false;
+        pointer.Update(*mEngine, viewport, center, true, false, true);
+        require(button.state == UIButtonState::Disabled, "Disabled UI state failed");
+        pointer.Update(*mEngine, viewport, center, false, true, false);
+        button.interactable = true;
+        pointer.Update(*mEngine, viewport, center, true, false, true);
+        pointer.Update(*mEngine, viewport, center, false, true, false);
+
+        const auto temporary = std::filesystem::temp_directory_path() / ("LSEngine-UI-" + ProjectAssets::NewUID());
+        std::filesystem::create_directories(temporary);
+        const auto scene = temporary / "BallField.json";
+        const auto prefab = temporary / "Button.json";
+        std::string error;
+        require(mEngine->SaveScene(AssetPaths::ToUtf8(scene), error), "Could not save Ballfield UI round trip");
+        SceneSerializer::SavePrefab(registry, buttonEntity, prefab, mEngine->GetAssetRoot());
+        const auto description = SceneSerializer::ReadPrefab(prefab, "Button");
+        require(description.uiButton && description.rectTransform && description.uiText &&
+            description.uiButton->states[2].texture == button.states[2].texture, "UI prefab round trip failed");
+        World restored;
+        for (const auto& item : SceneSerializer::Read(AssetPaths::ToUtf8(scene)).entities)
+        {
+            if (item.rectTransform)
+            {
+                SceneSerializer::CreateEntity(restored, mEngine->GetResources(), item);
+            }
+        }
+        require(SceneUI::Layout(restored.registry, viewport).size() == 4, "Saved Ballfield UI hierarchy did not reload");
+        std::filesystem::remove(prefab);
+        std::filesystem::remove(scene);
+        std::filesystem::remove(temporary);
+        mUISmokeStage = 1;
+    }
+    else if (mUISmokeStage == 1)
+    {
+        require(registry.get<UITextComponent>(labelEntity).text == "Нажатий: 1", "UI OnClick was missing or duplicated");
+        mUISmokeStage = 2;
+    }
+    if (mUISmokeStage == 2)
+    {
+        bool ready = true;
+        for (const auto& visual : button.states)
+        {
+            const auto texture = mEngine->GetResources().LoadTexture(AssetPaths::FromUtf8(visual.texture).wstring());
+            ready &= mEngine->GetRenderer().TexturePreview(texture) != 0;
+        }
+        if (ready && mEngine->GetRenderer().ProjectScenePoint({0, 0, 0}))
+        {
+            std::cout << "UI_SMOKE_PASS: alpha, resizing, hierarchy, overlap, button states, Lua OnClick, scene/prefab round trip, texture SRVs, projection" << std::endl;
+            mUISmokeStage = 3;
+        }
+    }
+}
+
 void TestApp::CheckGameSmoke()
 {
     try
     {
         if (!mEngine->GetSceneLoadProgress().error.empty()) throw std::runtime_error(mEngine->GetSceneLoadProgress().error);
         if (!mEngine->IsPlaying()) return;
+        if (mUISmokeStage != 3)
+        {
+            CheckBallfieldUISmoke();
+        }
         if (ImGuiBridge::IsVisible() || ImGuiBridge::IsLicensed()) throw std::runtime_error("Editor enabled in game mode");
         auto& reg = mEngine->GetRegistry();
         size_t confetti = 0;
@@ -559,6 +714,10 @@ void TestApp::CheckGameSmoke()
         if (mConfettiMax > 0 && confetti == 0) mConfettiCleared = true;
         if (mGameSteps >= 840)
         {
+            if (mUISmokeStage != 3)
+            {
+                throw std::runtime_error("Ballfield UI validation did not complete");
+            }
             if (mBallMaxX < 3) throw std::runtime_error("Player did not physically push the ball");
             if (!mGoalSeen) throw std::runtime_error("Ball never entered the east goal");
             if (!mKickoffSeen) throw std::runtime_error("No kickoff after the goal");

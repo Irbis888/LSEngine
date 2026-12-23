@@ -573,10 +573,12 @@ namespace
                     ? (entry.source.empty() ? entry.path : entry.path + "\nSource: " + entry.source)
                     : entry.diagnostic;
                 ImGui::SetItemTooltip("%s", tooltip.c_str());
-                if ((entry.kind == AssetBrowserKind::StaticMesh || entry.kind == AssetBrowserKind::Material) &&
+                if ((entry.kind == AssetBrowserKind::StaticMesh || entry.kind == AssetBrowserKind::Material ||
+                    entry.kind == AssetBrowserKind::Texture) &&
                     ImGui::BeginDragDropSource())
                 {
-                    const auto* payload = entry.kind == AssetBrowserKind::StaticMesh ? "LS_STATIC_MESH" : "LS_MATERIAL";
+                    const auto* payload = entry.kind == AssetBrowserKind::StaticMesh ? "LS_STATIC_MESH" :
+                        entry.kind == AssetBrowserKind::Texture ? "LS_TEXTURE" : "LS_MATERIAL";
                     ImGui::SetDragDropPayload(payload, entry.reference.c_str(), entry.reference.size() + 1);
                     ImGui::TextUnformatted(label.c_str());
                     ImGui::EndDragDropSource();

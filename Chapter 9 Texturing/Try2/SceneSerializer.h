@@ -7,6 +7,7 @@
 #include "World.h"
 #include "ScriptComponent.h"
 #include "Terrain.h"
+#include "SceneUI.h"
 #include <filesystem>
 
 class SceneSerializer
@@ -40,6 +41,11 @@ public:
         std::optional<ScriptComponent> script;
         std::optional<AnimationSettings> animation;
         std::optional<TerrainComponent> terrain;
+        std::optional<CanvasComponent> canvas;
+        std::optional<RectTransformComponent> rectTransform;
+        std::optional<UIImageComponent> uiImage;
+        std::optional<UITextComponent> uiText;
+        std::optional<UIButtonComponent> uiButton;
     };
     struct SceneData { std::vector<EntityDescription> entities; };
 

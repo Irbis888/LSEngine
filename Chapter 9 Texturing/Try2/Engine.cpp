@@ -89,6 +89,10 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
     mScripts = scriptSystem;
     mScripts->Bind(world.registry);
     mScripts->SetResources(&mResourceManager);
+    mScripts->GetRuntime().SetUiProjection([this](glm::vec3 position)
+    {
+        return mRenderAdapter->ProjectScenePoint(position);
+    });
     mScripts->SetJobs(&mJobs);
     mTerrain=std::make_unique<TerrainSystem>(mJobs,*mRenderAdapter,mAssetRoot);
 	physicsSystems.push_back(std::make_unique<PhysicsSystem>(mJobs,[this](auto& reg){mTerrain->ResolveContacts(reg);}));

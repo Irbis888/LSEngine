@@ -837,12 +837,174 @@ namespace
         }
         return result;
     }
+    template<glm::length_t Count>
+    glm::vec<Count, float> ReadUIVector(const json& object, const char* name, glm::vec<Count, float> fallback)
+    {
+        if (!object.contains(name))
+        {
+            return fallback;
+        }
+        const auto& array = object.at(name);
+        if (!array.is_array() || array.size() != Count)
+        {
+            throw std::runtime_error(std::string("Invalid UI vector: ") + name);
+        }
+        for (glm::length_t index = 0; index < Count; ++index)
+        {
+            fallback[index] = array.at(index).get<float>();
+            if (!std::isfinite(fallback[index]))
+            {
+                throw std::runtime_error(std::string("Non-finite UI vector: ") + name);
+            }
+        }
+        return fallback;
+    }
+
+    template<glm::length_t Count>
+    json WriteUIVector(const glm::vec<Count, float>& value)
+    {
+        json result = json::array();
+        for (glm::length_t index = 0; index < Count; ++index)
+        {
+            result.push_back(value[index]);
+        }
+        return result;
+    }
+
+    constexpr std::array UIStateNames{"normal", "hover", "pressed", "disabled"};
+
+    UIVisual ReadUIVisual(const json& value, UIVisual fallback)
+    {
+        fallback.texture = value.value("texture", fallback.texture);
+        fallback.color = ReadUIVector(value, "color", fallback.color);
+        return fallback;
+    }
+
+    json WriteUIVisual(const UIVisual& visual, const std::filesystem::path& root)
+    {
+        const auto texture = visual.texture.starts_with("uid:") || visual.texture.empty() ? visual.texture :
+            AssetPaths::MakeProjectRelative(root, visual.texture);
+        return {{"texture", texture}, {"color", WriteUIVector(visual.color)}};
+    }
+
+    void ReadUI(const json& value, SceneSerializer::EntityDescription& entity)
+    {
+        if (value.contains("canvas"))
+        {
+            auto& canvas = entity.canvas.emplace();
+            canvas.referenceSize = ReadUIVector(value.at("canvas"), "referenceSize", canvas.referenceSize);
+            if (canvas.referenceSize.x <= 0 || canvas.referenceSize.y <= 0)
+            {
+                throw std::runtime_error("Canvas reference resolution must be positive");
+            }
+        }
+        if (value.contains("rectTransform"))
+        {
+            const auto& source = value.at("rectTransform");
+            auto& rect = entity.rectTransform.emplace();
+            rect.id = source.value("id", std::string());
+            rect.parent = source.value("parent", std::string());
+            rect.position = ReadUIVector(source, "position", rect.position);
+            rect.size = ReadUIVector(source, "size", rect.size);
+            rect.scale = ReadUIVector(source, "scale", rect.scale);
+            rect.pivot = ReadUIVector(source, "pivot", rect.pivot);
+            rect.anchorMin = ReadUIVector(source, "anchorMin", rect.anchorMin);
+            rect.anchorMax = ReadUIVector(source, "anchorMax", rect.anchorMax);
+            rect.rotation = source.value("rotation", 0.0f);
+            rect.order = source.value("order", 0);
+            rect.visible = source.value("visible", true);
+            rect.blocksRaycast = source.value("blocksRaycast", false);
+            if (!std::isfinite(rect.rotation))
+            {
+                throw std::runtime_error("Non-finite UI rotation");
+            }
+        }
+        if (value.contains("uiImage"))
+        {
+            const auto& source = value.at("uiImage");
+            auto& image = entity.uiImage.emplace();
+            image.visual = ReadUIVisual(source, image.visual);
+            image.uvMin = ReadUIVector(source, "uvMin", image.uvMin);
+            image.uvMax = ReadUIVector(source, "uvMax", image.uvMax);
+        }
+        if (value.contains("uiText"))
+        {
+            const auto& source = value.at("uiText");
+            auto& text = entity.uiText.emplace();
+            text.text = source.value("text", text.text);
+            text.font = source.value("font", text.font);
+            text.fontSize = source.value("fontSize", text.fontSize);
+            text.color = ReadUIVector(source, "color", text.color);
+            text.alignment = ReadUIVector(source, "alignment", text.alignment);
+            if (!std::isfinite(text.fontSize) || text.fontSize <= 0)
+            {
+                throw std::runtime_error("UI font size must be positive and finite");
+            }
+        }
+        if (value.contains("uiButton"))
+        {
+            const auto& source = value.at("uiButton");
+            auto& button = entity.uiButton.emplace();
+            button.interactable = source.value("interactable", true);
+            for (size_t index = 0; index < UIStateNames.size(); ++index)
+            {
+                if (source.contains(UIStateNames[index]))
+                {
+                    button.states[index] = ReadUIVisual(source.at(UIStateNames[index]), button.states[index]);
+                }
+            }
+        }
+        if (!entity.rectTransform && (entity.canvas || entity.uiImage || entity.uiButton || entity.uiText))
+        {
+            entity.rectTransform.emplace();
+        }
+    }
+
+    void WriteUI(json& result, const entt::registry& registry, entt::entity entity, const std::filesystem::path& root)
+    {
+        if (const auto* canvas = registry.try_get<CanvasComponent>(entity))
+        {
+            result["canvas"] = {{"referenceSize", WriteUIVector(canvas->referenceSize)}};
+        }
+        if (const auto* rect = registry.try_get<RectTransformComponent>(entity))
+        {
+            result["rectTransform"] = {{"id", rect->id}, {"parent", rect->parent},
+                {"position", WriteUIVector(rect->position)}, {"size", WriteUIVector(rect->size)},
+                {"scale", WriteUIVector(rect->scale)}, {"pivot", WriteUIVector(rect->pivot)},
+                {"anchorMin", WriteUIVector(rect->anchorMin)}, {"anchorMax", WriteUIVector(rect->anchorMax)},
+                {"rotation", rect->rotation}, {"order", rect->order}, {"visible", rect->visible},
+                {"blocksRaycast", rect->blocksRaycast}};
+        }
+        if (const auto* image = registry.try_get<UIImageComponent>(entity))
+        {
+            auto value = WriteUIVisual(image->visual, root);
+            value["uvMin"] = WriteUIVector(image->uvMin);
+            value["uvMax"] = WriteUIVector(image->uvMax);
+            result["uiImage"] = std::move(value);
+        }
+        if (const auto* text = registry.try_get<UITextComponent>(entity))
+        {
+            result["uiText"] = {{"text", text->text}, {"font", text->font}, {"fontSize", text->fontSize},
+                {"color", WriteUIVector(text->color)}, {"alignment", WriteUIVector(text->alignment)}};
+        }
+        if (const auto* button = registry.try_get<UIButtonComponent>(entity))
+        {
+            auto& value = result["uiButton"];
+            value["interactable"] = button->interactable;
+            for (size_t index = 0; index < UIStateNames.size(); ++index)
+            {
+                value[UIStateNames[index]] = WriteUIVisual(button->states[index], root);
+            }
+        }
+    }
+
     SceneSerializer::EntityDescription ReadEntity(const json& value, const std::string& defaultTag)
     {
         if (!value.is_object()) throw std::runtime_error("Entity must be an object");
         SceneSerializer::EntityDescription entity;
         entity.tag = value.value("tag", defaultTag);
         entity.transform = JsonToTransform(value.value("transform", json::object()));
+        ReadUI(value, entity);
         if (value.contains("renderOrder"))
         {
             entity.renderOrder = RenderOrderComponent{value.at("renderOrder").get<int>()};
@@ -905,6 +1067,7 @@ namespace
         json serializedEntity;
         serializedEntity["tag"] = tag.tag;
         serializedEntity["transform"] = TransformToJson(transform);
+        WriteUI(serializedEntity, registry, entity, root);
         if (const auto* order = registry.try_get<RenderOrderComponent>(entity))
         {
             serializedEntity["renderOrder"] = order->layer;
@@ -1100,6 +1263,35 @@ void SceneSerializer::Instantiate(entt::registry& registry, entt::entity entity,
 {
     registry.emplace<TagComponent>(entity, TagComponent{ description.tag });
     registry.emplace<TransformComponent>(entity, description.transform);
+    if (description.canvas)
+    {
+        registry.emplace<CanvasComponent>(entity, *description.canvas);
+    }
+    if (description.rectTransform)
+    {
+        auto rect = *description.rectTransform;
+        for (const auto other : registry.view<RectTransformComponent>())
+        {
+            if (!rect.id.empty() && registry.get<RectTransformComponent>(other).id == rect.id)
+            {
+                rect.id = ProjectAssets::NewUID();
+                break;
+            }
+        }
+        registry.emplace<RectTransformComponent>(entity, std::move(rect));
+    }
+    if (description.uiImage)
+    {
+        registry.emplace<UIImageComponent>(entity, *description.uiImage);
+    }
+    if (description.uiText)
+    {
+        registry.emplace<UITextComponent>(entity, *description.uiText);
+    }
+    if (description.uiButton)
+    {
+        registry.emplace<UIButtonComponent>(entity, *description.uiButton);
+    }
     if (description.renderOrder)
     {
         registry.emplace<RenderOrderComponent>(entity, *description.renderOrder);

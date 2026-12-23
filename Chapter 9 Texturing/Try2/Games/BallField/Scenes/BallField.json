@@ -2397,6 +2397,61 @@
           0.11999999731779099
         ]
       }
+    },
+    {
+      "tag": "UI Test Canvas",
+      "canvas": { "referenceSize": [1280, 720] },
+      "rectTransform": { "id": "ballfield-ui-canvas", "order": 100 }
+    },
+    {
+      "tag": "UI Test Image",
+      "rectTransform": {
+        "id": "ballfield-ui-image",
+        "parent": "ballfield-ui-canvas",
+        "anchorMin": [1, 1],
+        "anchorMax": [1, 1],
+        "pivot": [1, 1],
+        "position": [-22, -22],
+        "size": [240, 126]
+      },
+      "uiImage": {
+        "texture": "uid:aa3bfd03a3fe45d3ba4a41dc5f3d5298",
+        "color": [0.8, 0.9, 1, 0.85],
+        "uvMin": [0, 0],
+        "uvMax": [1, 1]
+      }
+    },
+    {
+      "tag": "UI Test Text",
+      "rectTransform": {
+        "id": "ballfield-ui-label",
+        "parent": "ballfield-ui-image",
+        "anchorMin": [0.5, 0],
+        "anchorMax": [0.5, 0],
+        "position": [0, 32],
+        "size": [216, 40]
+      },
+      "uiText": { "text": "Проверка UI", "fontSize": 24, "alignment": [0.5, 0.5] }
+    },
+    {
+      "tag": "UI Test Button",
+      "rectTransform": {
+        "id": "ballfield-ui-button",
+        "parent": "ballfield-ui-image",
+        "anchorMin": [0.5, 1],
+        "anchorMax": [0.5, 1],
+        "position": [0, -36],
+        "size": [204, 48],
+        "order": 1
+      },
+      "uiButton": {
+        "normal": { "texture": "uid:aa3bfd03a3fe45d3ba4a41dc5f3d5298", "color": [0.95, 1, 1, 1] },
+        "hover": { "texture": "uid:aa3bfd03a3fe45d3ba4a41dc5f3d5298", "color": [0.5, 1, 0.75, 1] },
+        "pressed": { "texture": "uid:ab3bfd03a3fe45d3ba4a41dc5f3d5298", "color": [1, 0.62, 0.25, 1] },
+        "disabled": { "texture": "uid:aa3bfd03a3fe45d3ba4a41dc5f3d5298", "color": [0.4, 0.4, 0.4, 0.6] }
+      },
+      "uiText": { "text": "Нажми меня", "fontSize": 20, "alignment": [0.5, 0.5] },
+      "script": { "path": "Games/BallField/Scripts/UIProbe.lua", "enabled": true }
     }
   ],
   "name": "BallField",

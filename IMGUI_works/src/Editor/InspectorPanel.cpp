@@ -12,6 +12,8 @@
 #include "MaterialEditor.h"
 #include "TextureThumbnails.h"
 #include "EditorProject.h"
+#include <SceneUI.h>
+#include <misc/cpp/imgui_stdlib.h>
 #include <Terrain.h>
 #include <ResourceManager.h>
 #include <SceneSerializer.h>
@@ -159,6 +161,355 @@ static void DrawScriptEditor(EditorContext& ctx, entt::entity entity)
     ImGui::BeginDisabled(!canEdit);
     if (ImGui::Button("Remove ScriptComponent")) registry.remove<ScriptComponent>(entity);
     ImGui::EndDisabled();
+}
+
+namespace
+{
+    template<class Component>
+    std::optional<Component> CopyUIComponent(const entt::registry& registry, entt::entity entity)
+    {
+        if (const auto* component = registry.try_get<Component>(entity))
+        {
+            return *component;
+        }
+        return std::nullopt;
+    }
+
+    template<class Component>
+    void RestoreUIComponent(entt::registry& registry, entt::entity entity, const std::optional<Component>& component)
+    {
+        if (component)
+        {
+            registry.emplace_or_replace<Component>(entity, *component);
+        }
+        else
+        {
+            registry.remove<Component>(entity);
+        }
+    }
+
+    struct UISnapshot
+    {
+        std::optional<RectTransformComponent> rect;
+        std::optional<CanvasComponent> canvas;
+        std::optional<UIImageComponent> image;
+        std::optional<UITextComponent> text;
+        std::optional<UIButtonComponent> button;
+
+        static UISnapshot Capture(const entt::registry& registry, entt::entity entity)
+        {
+            return {CopyUIComponent<RectTransformComponent>(registry, entity),
+                CopyUIComponent<CanvasComponent>(registry, entity), CopyUIComponent<UIImageComponent>(registry, entity),
+                CopyUIComponent<UITextComponent>(registry, entity), CopyUIComponent<UIButtonComponent>(registry, entity)};
+        }
+
+        void Apply(entt::registry& registry, entt::entity entity) const
+        {
+            RestoreUIComponent(registry, entity, rect);
+            RestoreUIComponent(registry, entity, canvas);
+            RestoreUIComponent(registry, entity, image);
+            RestoreUIComponent(registry, entity, text);
+            RestoreUIComponent(registry, entity, button);
+        }
+    };
+
+    struct UIEdit
+    {
+        entt::entity entity;
+        UISnapshot before;
+        UISnapshot after;
+    };
+
+    struct UIHistory
+    {
+        uint64_t generation = 0;
+        Engine* engine = nullptr;
+        std::vector<UIEdit> undo;
+        std::vector<UIEdit> redo;
+        bool coalesce = false;
+    };
+
+    UIHistory uiHistory;
+
+    void DrawUIHistory(EditorContext& context)
+    {
+        if (uiHistory.engine != context.engine || uiHistory.generation != context.engine->GetSceneGeneration())
+        {
+            uiHistory = {};
+            uiHistory.engine = context.engine;
+            uiHistory.generation = context.engine->GetSceneGeneration();
+        }
+        const auto apply = [&](std::vector<UIEdit>& source, std::vector<UIEdit>& destination, bool undo)
+        {
+            if (!source.empty())
+            {
+                auto edit = std::move(source.back());
+                source.pop_back();
+                if (context.registry->valid(edit.entity))
+                {
+                    (undo ? edit.before : edit.after).Apply(*context.registry, edit.entity);
+                    Editor_SelectEntity(context, edit.entity);
+                    destination.push_back(std::move(edit));
+                }
+                uiHistory.coalesce = false;
+            }
+        };
+        ImGui::BeginDisabled(uiHistory.undo.empty());
+        if (ImGui::Button("Undo UI edit"))
+        {
+            apply(uiHistory.undo, uiHistory.redo, true);
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(uiHistory.redo.empty());
+        if (ImGui::Button("Redo UI edit"))
+        {
+            apply(uiHistory.redo, uiHistory.undo, false);
+        }
+        ImGui::EndDisabled();
+    }
+
+    void RecordUIEdit(EditorContext& context, entt::entity entity, UISnapshot before, bool changed)
+    {
+        if (changed)
+        {
+            auto after = UISnapshot::Capture(*context.registry, entity);
+            if (uiHistory.coalesce && !uiHistory.undo.empty() && uiHistory.undo.back().entity == entity)
+            {
+                uiHistory.undo.back().after = std::move(after);
+            }
+            else
+            {
+                uiHistory.undo.push_back({entity, std::move(before), std::move(after)});
+                if (uiHistory.undo.size() > 128)
+                {
+                    uiHistory.undo.erase(uiHistory.undo.begin());
+                }
+            }
+            uiHistory.redo.clear();
+        }
+        uiHistory.coalesce = (changed || uiHistory.coalesce) && ImGui::IsAnyItemActive();
+    }
+
+    bool DrawUIVisual(EditorContext& context, UIVisual& visual)
+    {
+        bool changed = ImGui::ColorEdit4("Color / alpha", &visual.color.x);
+        std::string texture = visual.texture;
+        if (ImGui::InputText("Texture", &texture, ImGuiInputTextFlags_EnterReturnsTrue))
+        {
+            visual.texture = std::move(texture);
+            changed = true;
+        }
+        if (ImGui::BeginDragDropTarget())
+        {
+            if (const auto* payload = ImGui::AcceptDragDropPayload("LS_TEXTURE"))
+            {
+                try
+                {
+                    const std::string reference(static_cast<const char*>(payload->Data));
+                    if (reference.starts_with("uid:"))
+                    {
+                        visual.texture = context.resources->PersistentAssetReference(reference, "Texture");
+                    }
+                    else
+                    {
+                        const auto path = AssetPaths::Resolve(context.engine->GetAssetRoot(), reference);
+                        visual.texture = ProjectAssets::IsResource(path)
+                            ? context.resources->PersistentAssetReference(reference, "Texture")
+                            : context.resources->RegisterAssetSource(path, "Texture");
+                    }
+                    changed = true;
+                }
+                catch (const std::exception& error)
+                {
+                    context.statusMessage = error.what();
+                }
+            }
+            ImGui::EndDragDropTarget();
+        }
+        if (!visual.texture.empty())
+        {
+            Editor_DrawTextureThumbnail(context, AssetPaths::FromUtf8(visual.texture).wstring());
+        }
+        return changed;
+    }
+
+    bool DrawUIComponents(EditorContext& context, entt::entity entity)
+    {
+        auto& registry = *context.registry;
+        bool changed = false;
+        if (auto* rect = registry.try_get<RectTransformComponent>(entity))
+        {
+            if (ImGui::CollapsingHeader("RectTransform", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                const bool canvas = registry.all_of<CanvasComponent>(entity);
+                changed |= ImGui::Checkbox("Visible", &rect->visible);
+                changed |= ImGui::InputInt("UI order", &rect->order);
+                if (!canvas)
+                {
+                    changed |= ImGui::Checkbox("Blocks pointer", &rect->blocksRaycast);
+                    changed |= ImGui::DragFloat2("UI position", &rect->position.x, 1);
+                    changed |= ImGui::DragFloat2("UI size", &rect->size.x, 1);
+                    changed |= ImGui::DragFloat2("UI scale", &rect->scale.x, 0.01f);
+                    changed |= ImGui::DragFloat("UI rotation (deg)", &rect->rotation, 1);
+                    changed |= ImGui::DragFloat2("Pivot", &rect->pivot.x, 0.01f, 0, 1);
+                    changed |= ImGui::DragFloat2("Anchor min", &rect->anchorMin.x, 0.01f, 0, 1);
+                    changed |= ImGui::DragFloat2("Anchor max", &rect->anchorMax.x, 0.01f, 0, 1);
+                    const auto rects = registry.view<RectTransformComponent, TagComponent>();
+                    std::string parentName = rect->parent.empty() ? "Viewport" : rect->parent;
+                    for (const auto candidate : rects)
+                    {
+                        if (rects.get<RectTransformComponent>(candidate).id == rect->parent && !rect->parent.empty())
+                        {
+                            parentName = rects.get<TagComponent>(candidate).tag;
+                        }
+                    }
+                    if (ImGui::BeginCombo("UI parent", parentName.c_str()))
+                    {
+                        if (ImGui::Selectable("Viewport", rect->parent.empty()))
+                        {
+                            rect->parent.clear();
+                            changed = true;
+                        }
+                        for (const auto candidate : rects)
+                        {
+                            const auto& parent = rects.get<RectTransformComponent>(candidate);
+                            if (candidate == entity || parent.id.empty())
+                            {
+                                continue;
+                            }
+                            std::string ancestor = parent.parent;
+                            bool cycle = false;
+                            for (size_t depth = 0; !ancestor.empty() && depth <= registry.storage<RectTransformComponent>().size(); ++depth)
+                            {
+                                if (ancestor == rect->id)
+                                {
+                                    cycle = true;
+                                    break;
+                                }
+                                std::string next;
+                                for (const auto other : rects)
+                                {
+                                    const auto& otherRect = rects.get<RectTransformComponent>(other);
+                                    if (otherRect.id == ancestor)
+                                    {
+                                        next = otherRect.parent;
+                                        break;
+                                    }
+                                }
+                                ancestor = std::move(next);
+                            }
+                            if (cycle || !ancestor.empty())
+                            {
+                                continue;
+                            }
+                            ImGui::PushID(static_cast<int>(entt::to_integral(candidate)));
+                            if (ImGui::Selectable(rects.get<TagComponent>(candidate).tag.c_str(), rect->parent == parent.id))
+                            {
+                                rect->parent = parent.id;
+                                changed = true;
+                            }
+                            ImGui::PopID();
+                        }
+                        ImGui::EndCombo();
+                    }
+                }
+            }
+        }
+        if (auto* canvas = registry.try_get<CanvasComponent>(entity))
+        {
+            if (ImGui::CollapsingHeader("Canvas", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                changed |= ImGui::DragFloat2("Reference resolution", &canvas->referenceSize.x, 1, 1, 8192);
+                if (ImGui::Button("Remove Canvas"))
+                {
+                    registry.remove<CanvasComponent>(entity);
+                    changed = true;
+                }
+            }
+        }
+        if (auto* image = registry.try_get<UIImageComponent>(entity))
+        {
+            if (ImGui::CollapsingHeader("UIImage", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                ImGui::PushID("UIImage");
+                changed |= DrawUIVisual(context, image->visual);
+                changed |= ImGui::DragFloat2("UV min", &image->uvMin.x, 0.01f);
+                changed |= ImGui::DragFloat2("UV max", &image->uvMax.x, 0.01f);
+                if (ImGui::Button("Remove UIImage"))
+                {
+                    registry.remove<UIImageComponent>(entity);
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+        }
+        if (auto* text = registry.try_get<UITextComponent>(entity))
+        {
+            if (ImGui::CollapsingHeader("UIText", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                changed |= ImGui::InputTextMultiline("Text", &text->text);
+                std::string font = text->font;
+                if (ImGui::InputText("Font (project TTF/OTF)", &font, ImGuiInputTextFlags_EnterReturnsTrue))
+                {
+                    text->font = std::move(font);
+                    changed = true;
+                }
+                changed |= ImGui::DragFloat("Font size", &text->fontSize, 1, 1, 256);
+                changed |= ImGui::ColorEdit4("Text color", &text->color.x);
+                changed |= ImGui::DragFloat2("Text alignment", &text->alignment.x, 0.01f, 0, 1);
+                if (ImGui::Button("Remove UIText"))
+                {
+                    registry.remove<UITextComponent>(entity);
+                    changed = true;
+                }
+            }
+        }
+        if (auto* button = registry.try_get<UIButtonComponent>(entity))
+        {
+            if (ImGui::CollapsingHeader("UIButton", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                changed |= ImGui::Checkbox("Interactable", &button->interactable);
+                constexpr std::array names{"Normal", "Hover", "Pressed", "Disabled"};
+                for (size_t index = 0; index < names.size(); ++index)
+                {
+                    if (ImGui::TreeNode(names[index]))
+                    {
+                        changed |= DrawUIVisual(context, button->states[index]);
+                        ImGui::TreePop();
+                    }
+                }
+                if (ImGui::Button("Remove UIButton"))
+                {
+                    registry.remove<UIButtonComponent>(entity);
+                    changed = true;
+                }
+            }
+        }
+        return changed;
+    }
+
+    template<class Component>
+    bool OfferUIComponent(entt::registry& registry, entt::entity entity, ImGuiTextFilter& filter, const char* name)
+    {
+        if (!filter.PassFilter(name) || !ImGui::MenuItem(name, nullptr, false, !registry.all_of<Component>(entity)))
+        {
+            return false;
+        }
+        if (!registry.all_of<RectTransformComponent>(entity))
+        {
+            registry.emplace<RectTransformComponent>(entity).id = ProjectAssets::NewUID();
+        }
+        if constexpr (!std::is_same_v<Component, RectTransformComponent>)
+        {
+            registry.emplace<Component>(entity);
+        }
+        if constexpr (std::is_same_v<Component, CanvasComponent>)
+        {
+            registry.get<RectTransformComponent>(entity).parent.clear();
+        }
+        return true;
+    }
 }
 
 static void DrawTransformEditor(TransformComponent& t)
@@ -350,8 +701,9 @@ namespace
         }
     }
 
-    void DrawAddComponent(EditorContext& context, entt::entity entity)
+    bool DrawAddComponent(EditorContext& context, entt::entity entity)
     {
+        bool uiChanged = false;
         if (ImGui::Button("Add Component"))
         {
             ImGui::OpenPopup("Components");
@@ -376,8 +728,14 @@ namespace
             OfferComponent<TerrainComponent>(registry, entity, filter, "Terrain");
             OfferComponent<AnimationComponent>(registry, entity, filter, "Animation");
             OfferComponent<ScriptComponent>(registry, entity, filter, "Lua Script");
+            uiChanged |= OfferUIComponent<RectTransformComponent>(registry, entity, filter, "RectTransform");
+            uiChanged |= OfferUIComponent<CanvasComponent>(registry, entity, filter, "Canvas");
+            uiChanged |= OfferUIComponent<UIImageComponent>(registry, entity, filter, "UIImage");
+            uiChanged |= OfferUIComponent<UIButtonComponent>(registry, entity, filter, "UIButton");
+            uiChanged |= OfferUIComponent<UITextComponent>(registry, entity, filter, "UIText");
             ImGui::EndPopup();
         }
+        return uiChanged;
     }
 }
 
@@ -399,8 +757,12 @@ static void DrawInspectorPanel(EditorContext& ctx)
     if (!Editor_CanEditComponents())
         ImGui::BeginDisabled();
 
+    DrawUIHistory(ctx);
     const auto entity = ctx.selected;
-    DrawAddComponent(ctx, entity);
+    auto beforeUI = UISnapshot::Capture(*ctx.registry, entity);
+    bool uiChanged = DrawAddComponent(ctx, entity);
+    uiChanged |= DrawUIComponents(ctx, entity);
+    RecordUIEdit(ctx, entity, std::move(beforeUI), uiChanged);
 
     if (ctx.registry->all_of<TagComponent>(entity))
     {

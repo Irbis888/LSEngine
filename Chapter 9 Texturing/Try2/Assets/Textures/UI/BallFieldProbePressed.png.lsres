@@ -1,0 +1,9 @@
+{
+  "uid": "ab3bfd03a3fe45d3ba4a41dc5f3d5298",
+  "data": {
+    "source": "Assets/Textures/UI/BallFieldProbePressed.png",
+    "name": "BallFieldProbePressed"
+  },
+  "type": "Texture",
+  "version": 2
+}

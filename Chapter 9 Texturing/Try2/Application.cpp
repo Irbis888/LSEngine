@@ -127,6 +127,22 @@ int Application::Run()
 
 			ImGuiBridge::ProcessInput(mInput);
 
+            if (mEngine && !ImGuiBridge::IsVisible())
+            {
+                POINT pointer{};
+                GetCursorPos(&pointer);
+                ScreenToClient(mhMainWnd, &pointer);
+                const bool focused = GetForegroundWindow() == mhMainWnd;
+                const glm::vec2 point = focused ? glm::vec2(pointer.x, pointer.y) : glm::vec2(-1);
+                const bool blocked = mSceneUIPointer.Update(*mEngine, glm::vec2(mClientWidth, mClientHeight), point,
+                    false, false, mSceneUIPointer.Captured());
+                if (blocked || mSceneUIConsumed)
+                {
+                    mFrameContext.input = {};
+                }
+                mSceneUIConsumed = false;
+            }
+
 			while (accumulator >= fixed_dt && steps < maxSteps)
 			{
 				PhysicsUpdate(mFrameContext);
@@ -223,6 +239,49 @@ void Application::OnResize()
 		return;
 	mRenderAdapter->OnResize(mClientWidth, mClientHeight);
 	ImGuiBridge::OnResize();
+}
+
+bool Application::RouteSceneUI(HWND window, UINT message, LPARAM coordinates)
+{
+    if (!mEngine || ImGuiBridge::IsVisible())
+    {
+        return false;
+    }
+    if (message == WM_KILLFOCUS || message == WM_CAPTURECHANGED || message == WM_CANCELMODE)
+    {
+        mSceneUIPointer.Cancel(*mEngine);
+        return false;
+    }
+    if (message != WM_LBUTTONDOWN && message != WM_LBUTTONUP && message != WM_MOUSEMOVE)
+    {
+        return false;
+    }
+    const glm::vec2 point(GET_X_LPARAM(coordinates), GET_Y_LPARAM(coordinates));
+    const bool down = message == WM_LBUTTONDOWN;
+    const bool up = message == WM_LBUTTONUP;
+    const bool captured = mSceneUIPointer.Captured();
+    const bool blocked = mSceneUIPointer.Update(*mEngine, glm::vec2(mClientWidth, mClientHeight), point,
+        down, up, down || (captured && !up));
+    if (down && blocked)
+    {
+        SetCapture(window);
+        mInput.mouseButtons[0] = false;
+        mInput.mouseButtonsPressed[0] = false;
+        mSceneUIConsumed = true;
+        return true;
+    }
+    if (up && captured)
+    {
+        if (GetCapture() == window)
+        {
+            ReleaseCapture();
+        }
+        mInput.mouseButtons[0] = false;
+        mInput.mouseButtonsReleased[0] = false;
+        mSceneUIConsumed = true;
+        return true;
+    }
+    return false;
 }
 
 LRESULT Application::MsgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)

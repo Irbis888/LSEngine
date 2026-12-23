@@ -45,6 +45,10 @@ void ScriptSystem::Bind(entt::registry& registry)
     registry.storage<TagComponent>();
     registry.storage<TransformComponent>();
     registry.storage<RigidbodyComponent>();
+    registry.storage<RectTransformComponent>();
+    registry.storage<UIImageComponent>();
+    registry.storage<UITextComponent>();
+    registry.storage<UIButtonComponent>();
     mRemoval = registry.on_destroy<ScriptComponent>().connect<&ScriptSystem::RemoveInstance>(*this);
     mReady = false;
 }

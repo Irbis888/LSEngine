@@ -275,6 +275,10 @@ public:
     {
         return 0;
     }
+    virtual std::optional<glm::vec2> ProjectScenePoint(glm::vec3 position) const
+    {
+        return std::nullopt;
+    }
     virtual void DrawMaterialPreview(MeshID mesh, float rotation) {}
     virtual uint64_t MeshPreviewTexture()
     {
