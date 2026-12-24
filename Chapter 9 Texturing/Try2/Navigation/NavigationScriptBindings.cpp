@@ -271,6 +271,21 @@ namespace Navigation::ScriptBindings
             return 1;
         }
 
+        int FindNearestPoint(lua_State* state)
+        {
+            BindingContext& context = Context(state);
+            const glm::vec3 position = context.readVector(state, 1);
+            const NavAgentComponent agent = ReadAgent(state, 2);
+            const auto nearest = context.navigation->FindNearestPoint(position, agent);
+            if (!nearest)
+            {
+                lua_pushnil(state);
+                return 1;
+            }
+            context.writeVector(state, *nearest);
+            return 1;
+        }
+
         template<int (*Function)(lua_State*)>
         int Guard(lua_State* state)
         {
@@ -305,6 +320,7 @@ namespace Navigation::ScriptBindings
         Function(state, "GetPathStatus", Guard<GetPathStatus>);
         Function(state, "GetPath", Guard<GetPath>);
         Function(state, "FindPath", Guard<FindPath>);
+        Function(state, "FindNearestPoint", Guard<FindNearestPoint>);
         lua_setfield(state, environmentIndex, "Nav");
         lua_pop(state, 1);
     }

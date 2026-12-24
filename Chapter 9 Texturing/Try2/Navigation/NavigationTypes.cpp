@@ -134,7 +134,8 @@ namespace Navigation
         error.clear();
         if (!NonNegative(follower.groundOffset) || !Positive(follower.speed) || !Positive(follower.acceleration) ||
             !NonNegative(follower.stoppingDistance) || !Positive(follower.waypointTolerance) ||
-            !Positive(follower.turnSpeed) || !NonNegative(follower.turnTolerance))
+            !Positive(follower.turnSpeed) || !NonNegative(follower.turnTolerance) ||
+            !std::isfinite(follower.facingYawOffset))
         {
             error = "Navigation follower settings are invalid";
             return false;

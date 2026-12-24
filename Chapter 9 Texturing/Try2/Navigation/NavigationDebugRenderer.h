@@ -16,7 +16,7 @@ namespace Navigation
         bool enabled = false;
         bool showPolygons = true;
         bool showTileBounds = true;
-        bool showSources = true;
+    bool showSources = false;
         bool showCorridor = true;
         bool showPath = true;
         bool showProjectionErrors = true;

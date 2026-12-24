@@ -587,6 +587,47 @@ struct ScriptRuntime::Impl
         return 2;
     }
 
+    static int ClickHit(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        if (!runtime.allowEdges || !runtime.click || !runtime.resources)
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+
+        const auto cameraEntity = runtime.Entity(state);
+        const auto ray = PointerPicking::MakeRay(*runtime.click,
+            runtime.ComponentOf<CameraComponent>(cameraEntity),
+            runtime.ComponentOf<TransformComponent>(cameraEntity));
+        if (!ray)
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+
+        float distance = ray->farDistance;
+        entt::entity hitEntity = PointerPicking::PickMeshes(*runtime.registry, *runtime.resources, *ray, distance);
+        if (runtime.terrain)
+        {
+            const auto terrainEntity = PointerPicking::PickTerrain(*runtime.registry, *runtime.terrain, *ray, distance);
+            if (terrainEntity != entt::null)
+            {
+                hitEntity = terrainEntity;
+            }
+        }
+        if (hitEntity == entt::null)
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+
+        PushVector(state, ray->origin + ray->direction * distance);
+        runtime.PushEntity(runtime.Ref(hitEntity));
+        return 2;
+    }
+
     std::optional<PointerPicking::Ray> GetPointerRay(lua_State* state)
     {
         RequireCallback();
@@ -905,6 +946,7 @@ struct ScriptRuntime::Impl
 		lua_newtable(state);
 		Function("IsKeyDown", Guard<Key<0>>); Function("IsKeyPressed", Guard<Key<1>>); Function("IsKeyReleased", Guard<Key<2>>);
         Function("GetClickRay", Guard<ClickRay>);
+        Function("GetClickHit", Guard<ClickHit>);
         Function("GetPointerRay", Guard<PointerRay>);
         Function("GetPointerState", Guard<PointerState>);
         Function("GetHoveredEntity", Guard<HoveredEntity>);

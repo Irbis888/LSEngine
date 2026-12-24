@@ -58,5 +58,7 @@ namespace Navigation
     private:
         struct Impl;
         std::unique_ptr<Impl> mImpl;
+        bool mAutoBakePending = false;
+        bool mAutoSavePending = false;
     };
 }

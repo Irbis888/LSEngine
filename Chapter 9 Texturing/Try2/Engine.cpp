@@ -211,7 +211,7 @@ void Engine::Update(const FrameContext& context)
 		system->Update(world.registry, context);
 	}
 #if defined(LSENGINE_WITH_NAVIGATION)
-    if (mNavigation)
+    if (mNavigation && !IsSceneLoading())
     {
         mNavigation->Update(world.registry, context);
     }

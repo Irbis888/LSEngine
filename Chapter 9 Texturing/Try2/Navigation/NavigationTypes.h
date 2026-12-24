@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,9 @@ namespace Navigation
     {
         bool included = true;
         Area area = Area::Walkable;
+        bool obstacleColumn = false;
+        float obstacleColumnHeight = 32.0f;
+        std::optional<float> maxWadingDepth;
     };
 
     struct NavMeshRegionComponent
@@ -92,6 +96,7 @@ namespace Navigation
         float waypointTolerance = 0.15f;
         float turnSpeed = 10.0f;
         float turnTolerance = 0.08f;
+        float facingYawOffset = 0.0f;
     };
 
     enum class PathStatus

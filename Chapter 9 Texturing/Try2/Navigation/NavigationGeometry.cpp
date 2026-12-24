@@ -33,6 +33,72 @@ namespace Navigation
             static_assert(std::is_trivially_copyable_v<T>);
             HashBytes(hash, values.data(), values.size() * sizeof(T));
         }
+
+        void AppendWadingLimits(NavigationGeometrySnapshot& snapshot, const Mesh& mesh, size_t begin,
+            size_t end, const glm::mat4& worldMatrix, float maxDepth)
+        {
+            const auto& vertices = mesh.GetVertices();
+            const auto& indices = mesh.GetIndices();
+            for (size_t offset = begin; offset + 2 < end; offset += 3)
+            {
+                std::array<glm::vec3, 3> triangle;
+                bool valid = true;
+                for (size_t corner = 0; corner < triangle.size(); ++corner)
+                {
+                    const auto vertexIndex = indices[offset + corner];
+                    if (vertexIndex >= vertices.size())
+                    {
+                        valid = false;
+                        break;
+                    }
+                    const glm::vec4 world = worldMatrix * glm::vec4(vertices[vertexIndex].Position, 1.0f);
+                    triangle[corner] = EngineToRecast(glm::vec3(world));
+                    triangle[corner].y -= maxDepth;
+                    if (!Finite(triangle[corner]))
+                    {
+                        valid = false;
+                        break;
+                    }
+                }
+                if (valid)
+                {
+                    snapshot.wadingLimits.push_back(triangle);
+                }
+            }
+        }
+
+        void AppendObstacleColumn(NavigationGeometrySnapshot& snapshot, const Mesh& mesh,
+            const glm::mat4& worldMatrix, float height)
+        {
+            if (mesh.GetVertices().empty() || height <= 0.0f)
+            {
+                return;
+            }
+            glm::vec3 minimum = mesh.GetVertices().front().Position;
+            glm::vec3 maximum = minimum;
+            for (const auto& vertex : mesh.GetVertices())
+            {
+                minimum.x = (std::min)(minimum.x, vertex.Position.x);
+                minimum.y = (std::min)(minimum.y, vertex.Position.y);
+                minimum.z = (std::min)(minimum.z, vertex.Position.z);
+                maximum.x = (std::max)(maximum.x, vertex.Position.x);
+                maximum.y = (std::max)(maximum.y, vertex.Position.y);
+                maximum.z = (std::max)(maximum.z, vertex.Position.z);
+            }
+            const glm::vec3 corners[] = {
+                { minimum.x, minimum.y, minimum.z }, { maximum.x, minimum.y, minimum.z },
+                { maximum.x, minimum.y, maximum.z }, { minimum.x, minimum.y, maximum.z },
+                { minimum.x, maximum.y + height, minimum.z }, { maximum.x, maximum.y + height, minimum.z },
+                { maximum.x, maximum.y + height, maximum.z }, { minimum.x, maximum.y + height, maximum.z }
+            };
+            const uint32_t cubeIndices[] = {
+                0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6,
+                0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2,
+                2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0
+            };
+            AppendMesh(snapshot, std::vector<glm::vec3>(std::begin(corners), std::end(corners)),
+                std::vector<uint32_t>(std::begin(cubeIndices), std::end(cubeIndices)), worldMatrix, Area::Null);
+        }
     }
 
     uint64_t NavigationGeometrySnapshot::Fingerprint() const
@@ -41,6 +107,7 @@ namespace Navigation
         HashValues(hash, vertices);
         HashValues(hash, indices);
         HashValues(hash, triangleAreas);
+        HashValues(hash, wadingLimits);
         return hash;
     }
 
@@ -146,14 +213,49 @@ namespace Navigation
                     snapshot.diagnostics.messages.push_back("Navigation mesh is not CPU-ready: " + mesh.error);
                     continue;
                 }
-                std::vector<glm::vec3> positions;
-                positions.reserve(mesh.GetVertices().size());
-                for (const auto& vertex : mesh.GetVertices())
+                const glm::mat4 worldMatrix = d3dUtils::TransformComponentToGlmWorldMatrix(*transform);
+                const auto* tag = registry.try_get<TagComponent>(entity);
+                const bool unitObstacle = tag && tag->tag.find("[UNIT ") != std::string::npos && tag->tag != "Zak";
+                if (source.obstacleColumn || unitObstacle)
                 {
-                    positions.push_back(vertex.Position);
+                    AppendObstacleColumn(snapshot, mesh, worldMatrix,
+                        source.obstacleColumn ? source.obstacleColumnHeight : 32.0f);
                 }
-                AppendMesh(snapshot, positions, mesh.GetIndices(),
-                    d3dUtils::TransformComponentToGlmWorldMatrix(*transform), source.area);
+                else
+                {
+                    const auto& indices = mesh.GetIndices();
+                    std::vector<uint32_t> solidIndices;
+                    const auto* materialOverride = registry.try_get<MaterialComponent>(entity);
+                    for (const auto& submesh : mesh.submeshes)
+                    {
+                        const MaterialID materialId = materialOverride && materialOverride->material
+                            ? materialOverride->material : (component.inlineMaterial ? component.inlineMaterial : submesh.material);
+                        const auto* material = resources.TryGetMaterial(materialId);
+                        const size_t begin = (std::min)(static_cast<size_t>(submesh.indexOffset), indices.size());
+                        const size_t end = (std::min)(begin + static_cast<size_t>(submesh.indexCount), indices.size());
+                        if (material && material->base &&
+                            (material->base->mode == SurfaceMode::Translucent ||
+                                (material->base->renderState.blendEnabled && !material->base->renderState.depthWrite)))
+                        {
+                            if (source.maxWadingDepth)
+                            {
+                                AppendWadingLimits(snapshot, mesh, begin, end, worldMatrix, *source.maxWadingDepth);
+                            }
+                            continue;
+                        }
+                        solidIndices.insert(solidIndices.end(), indices.begin() + begin, indices.begin() + end);
+                    }
+                    if (!solidIndices.empty())
+                    {
+                        std::vector<glm::vec3> positions;
+                        positions.reserve(mesh.GetVertices().size());
+                        for (const auto& vertex : mesh.GetVertices())
+                        {
+                            positions.push_back(vertex.Position);
+                        }
+                        AppendMesh(snapshot, positions, solidIndices, worldMatrix, source.area);
+                    }
+                }
                 ++snapshot.diagnostics.capturedMeshes;
             }
             catch (const std::exception& error)

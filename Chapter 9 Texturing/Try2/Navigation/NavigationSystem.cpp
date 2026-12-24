@@ -734,7 +734,7 @@ namespace Navigation
                     const glm::vec3 direction = offset / distance;
                     if (std::abs(direction.x) + std::abs(direction.z) > 0.0001f)
                     {
-                        const float desiredYaw = std::atan2(direction.x, direction.z);
+                        const float desiredYaw = std::atan2(direction.x, direction.z) + follower.facingYawOffset;
                         const float difference = WrapAngle(desiredYaw - transform.rotation.y);
                         if (std::abs(difference) <= follower.turnTolerance)
                         {
@@ -795,12 +795,16 @@ namespace Navigation
 
     void NavigationSystem::Reset()
     {
+        mAutoBakePending = false;
+        mAutoSavePending = false;
         mImpl->Reset();
     }
 
     void NavigationSystem::OnSceneReady(entt::registry& registry, uint64_t sceneGeneration)
     {
         mImpl->Reset();
+        mAutoBakePending = false;
+        mAutoSavePending = false;
         mImpl->shutdown = false;
         mImpl->sceneGeneration = sceneGeneration;
         for (const auto entity : registry.view<NavMeshRegionComponent>())
@@ -816,6 +820,8 @@ namespace Navigation
         const auto file = mImpl->Resolve(AssetPaths::FromUtf8(mImpl->settings.assetPath));
         if (!std::filesystem::is_regular_file(file))
         {
+            mImpl->lastError = "Navigation asset is missing; bake will start after resources finish loading";
+            mAutoBakePending = true;
             return;
         }
         NavMeshAssetData asset;
@@ -824,6 +830,7 @@ namespace Navigation
         if (!NavMeshAsset::Load(file, asset, error) || !mImpl->InstallAsset(std::move(asset), &expected, error))
         {
             mImpl->lastError = error;
+            mAutoBakePending = true;
         }
     }
 
@@ -848,12 +855,43 @@ namespace Navigation
             return;
         }
         mImpl->PumpBake();
+        if (mAutoBakePending && mImpl->hasRegion && !mImpl->resources.HasPendingLoads())
+        {
+            mAutoBakePending = false;
+            auto snapshot = std::make_shared<NavigationGeometrySnapshot>(CaptureGeometry(registry, mImpl->resources));
+            if (snapshot->diagnostics.unavailableMeshes != 0)
+            {
+                mImpl->lastError = "Navigation bake skipped: " +
+                    std::to_string(snapshot->diagnostics.unavailableMeshes) + " source meshes are unavailable";
+            }
+            else
+            {
+                mAutoSavePending = BeginBake(std::move(snapshot), mImpl->settings, mImpl->sceneGeneration);
+            }
+        }
+        if (mAutoSavePending && !IsBakeActive())
+        {
+            mAutoSavePending = false;
+            if (HasNavMesh())
+            {
+                std::string error;
+                if (!SaveAsset(AssetPaths::FromUtf8(mImpl->settings.assetPath), error))
+                {
+                    mImpl->lastError = error;
+                }
+            }
+        }
         mImpl->ProcessQueries(registry);
         mImpl->UpdateFollowers(registry, context.timer.DeltaTime());
     }
 
     bool NavigationSystem::BeginBake(const entt::registry& registry, uint64_t sceneGeneration)
     {
+        if (mImpl->resources.HasPendingLoads())
+        {
+            mImpl->lastError = "Wait for project resources to finish loading before baking navigation";
+            return false;
+        }
         const NavMeshRegionComponent* region = nullptr;
         for (const auto entity : registry.view<NavMeshRegionComponent>())
         {
@@ -870,12 +908,20 @@ namespace Navigation
             return false;
         }
         auto snapshot = std::make_shared<NavigationGeometrySnapshot>(CaptureGeometry(registry, mImpl->resources));
+        if (snapshot->diagnostics.unavailableMeshes != 0)
+        {
+            mImpl->lastError = "Navigation bake skipped: " +
+                std::to_string(snapshot->diagnostics.unavailableMeshes) + " source meshes are unavailable";
+            return false;
+        }
         return BeginBake(std::move(snapshot), *region, sceneGeneration);
     }
 
     bool NavigationSystem::BeginBake(std::shared_ptr<const NavigationGeometrySnapshot> snapshot,
         const NavMeshRegionComponent& settings, uint64_t sceneGeneration)
     {
+        mAutoBakePending = false;
+        mAutoSavePending = false;
         return mImpl->BeginBake(std::move(snapshot), settings, sceneGeneration);
     }
 
@@ -944,6 +990,8 @@ namespace Navigation
             return false;
         }
         mImpl->lastError.clear();
+        mAutoBakePending = false;
+        mAutoSavePending = false;
         return true;
     }
 

@@ -32,6 +32,53 @@ namespace Navigation
         {
             return cancellation && cancellation->load(std::memory_order_relaxed);
         }
+
+        bool FilterDeepWater(const NavigationGeometrySnapshot& snapshot, const rcConfig& configuration,
+            rcContext& context, rcHeightfield& ground)
+        {
+            if (snapshot.wadingLimits.empty())
+            {
+                return true;
+            }
+
+            HeightfieldPtr limits(rcAllocHeightfield(), &rcFreeHeightField);
+            if (!limits || !rcCreateHeightfield(&context, *limits, configuration.width, configuration.height,
+                configuration.bmin, configuration.bmax, configuration.cs, configuration.ch))
+            {
+                return false;
+            }
+            for (const auto& triangle : snapshot.wadingLimits)
+            {
+                if (!rcRasterizeTriangle(&context, &triangle[0].x, &triangle[1].x, &triangle[2].x,
+                    RC_WALKABLE_AREA, *limits))
+                {
+                    return false;
+                }
+            }
+
+            for (int cell = 0; cell < ground.width * ground.height; ++cell)
+            {
+                const rcSpan* limit = limits->spans[cell];
+                if (!limit)
+                {
+                    continue;
+                }
+                while (limit->next)
+                {
+                    limit = limit->next;
+                }
+                for (rcSpan* surface = ground.spans[cell]; surface; surface = surface->next)
+                {
+                    // The limit is already lowered by the allowed depth. Higher surfaces,
+                    // including bridge decks, keep their original walkability.
+                    if (surface->smax < limit->smax)
+                    {
+                        surface->area = RC_NULL_AREA;
+                    }
+                }
+            }
+            return true;
+        }
     }
 
     TileGrid CalculateTileGrid(const NavMeshRegionComponent& settings)
@@ -162,6 +209,11 @@ namespace Navigation
         rcFilterLowHangingWalkableObstacles(&context, configuration.walkableClimb, *heightfield);
         rcFilterLedgeSpans(&context, configuration.walkableHeight, configuration.walkableClimb, *heightfield);
         rcFilterWalkableLowHeightSpans(&context, configuration.walkableHeight, *heightfield);
+        if (!FilterDeepWater(snapshot, configuration, context, *heightfield))
+        {
+            result.error = "Recast wading depth rasterization failed";
+            return result;
+        }
 
         CompactHeightfieldPtr compact(rcAllocCompactHeightfield(), &rcFreeCompactHeightfield);
         if (!compact || !rcBuildCompactHeightfield(&context, configuration.walkableHeight,

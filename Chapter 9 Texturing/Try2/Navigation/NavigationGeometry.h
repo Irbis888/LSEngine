@@ -30,6 +30,8 @@ namespace Navigation
         std::vector<glm::vec3> vertices;
         std::vector<uint32_t> indices;
         std::vector<uint8_t> triangleAreas;
+        // Liquid surfaces lowered by the allowed wading depth, in Recast coordinates.
+        std::vector<std::array<glm::vec3, 3>> wadingLimits;
         GeometryDiagnostics diagnostics;
 
         bool Empty() const

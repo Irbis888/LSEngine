@@ -836,7 +836,13 @@ namespace
 
     json NavigationSourceToJson(const Navigation::NavMeshSourceComponent& source)
     {
-        return json{{ "included", source.included }, { "area", static_cast<uint8_t>(source.area) }};
+        json result{{ "included", source.included }, { "area", static_cast<uint8_t>(source.area) },
+            { "obstacleColumn", source.obstacleColumn }, { "obstacleColumnHeight", source.obstacleColumnHeight }};
+        if (source.maxWadingDepth)
+        {
+            result["maxWadingDepth"] = *source.maxWadingDepth;
+        }
+        return result;
     }
 
     Navigation::NavMeshSourceComponent NavigationSourceFromJson(const json& value)
@@ -849,6 +855,17 @@ namespace
             throw std::runtime_error("Navigation source area must be in [1, 15]");
         }
         source.area = static_cast<Navigation::Area>(area);
+        source.obstacleColumn = value.value("obstacleColumn", false);
+        source.obstacleColumnHeight = value.value("obstacleColumnHeight", source.obstacleColumnHeight);
+        if (value.contains("maxWadingDepth"))
+        {
+            const float depth = value.at("maxWadingDepth").get<float>();
+            if (!std::isfinite(depth) || depth < 0.0f)
+            {
+                throw std::runtime_error("Navigation source maxWadingDepth must be finite and non-negative");
+            }
+            source.maxWadingDepth = depth;
+        }
         return source;
     }
 
@@ -888,7 +905,8 @@ namespace
             { "enabled", follower.enabled }, { "groundOffset", follower.groundOffset },
             { "speed", follower.speed }, { "acceleration", follower.acceleration },
             { "stoppingDistance", follower.stoppingDistance }, { "waypointTolerance", follower.waypointTolerance },
-            { "turnSpeed", follower.turnSpeed }, { "turnTolerance", follower.turnTolerance }
+            { "turnSpeed", follower.turnSpeed }, { "turnTolerance", follower.turnTolerance },
+            { "facingYawOffset", follower.facingYawOffset }
         };
     }
 
@@ -903,6 +921,7 @@ namespace
         follower.waypointTolerance = value.value("waypointTolerance", follower.waypointTolerance);
         follower.turnSpeed = value.value("turnSpeed", follower.turnSpeed);
         follower.turnTolerance = value.value("turnTolerance", follower.turnTolerance);
+        follower.facingYawOffset = value.value("facingYawOffset", follower.facingYawOffset);
         std::string error;
         if (!Navigation::Validate(follower, error))
         {
