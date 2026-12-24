@@ -119,10 +119,22 @@ jobs:
               }
           }
 
-          $tagRef = [Uri]::EscapeDataString("tags/$env:GITHUB_REF_NAME")
-          $tagSha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$tagRef" --jq .sha
-          if ($LASTEXITCODE -ne 0 -or $tagSha -cne $env:RELEASE_COMMIT_SHA) {
-              throw 'Could not verify that the release tag points to the commit that was built.'
+          $tagName = [Uri]::EscapeDataString($env:GITHUB_REF_NAME)
+          $refJson = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tagName"
+          if ($LASTEXITCODE -ne 0) {
+              throw "Could not read the Git reference for tag '$env:GITHUB_REF_NAME'."
+          }
+          $tagTarget = ($refJson | ConvertFrom-Json).object
+          # An annotated tag refers to a tag object before reaching the commit.
+          while ($tagTarget.type -eq 'tag') {
+              $tagJson = gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$($tagTarget.sha)"
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Could not resolve annotated tag object '$($tagTarget.sha)'."
+              }
+              $tagTarget = ($tagJson | ConvertFrom-Json).object
+          }
+          if ($tagTarget.type -ne 'commit' -or $tagTarget.sha -cne $env:RELEASE_COMMIT_SHA) {
+              throw "Release tag '$env:GITHUB_REF_NAME' resolves to '$($tagTarget.sha)', expected commit '$env:RELEASE_COMMIT_SHA'."
           }
 
           @"
