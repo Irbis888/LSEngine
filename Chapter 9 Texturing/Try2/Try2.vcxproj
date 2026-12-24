@@ -235,6 +235,7 @@
     <ClInclude Include="$(IMGUI_WORKS)\src\Editor\EditorPlayWindow.h" />
     <ClInclude Include="ScriptComponent.h" />
     <ClInclude Include="ScriptRuntime.h" />
+    <ClInclude Include="PointerPicking.h" />
     <ClInclude Include="ScriptSystem.h" />
     <ClInclude Include="FrameRes.h" />
     <ClInclude Include="PhysicsBroadPhase.h" />

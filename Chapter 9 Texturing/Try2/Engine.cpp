@@ -92,6 +92,7 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
     mScripts->SetJobs(&mJobs);
     mScripts->GetRuntime().SetParticles(&mParticles);
     mTerrain=std::make_unique<TerrainSystem>(mJobs,*mRenderAdapter,mAssetRoot);
+    mScripts->GetRuntime().SetTerrain(mTerrain.get());
 	physicsSystems.push_back(std::make_unique<PhysicsSystem>(mJobs,[this](auto& reg){mTerrain->ResolveContacts(reg);}));
 	renderSystems.push_back(std::make_unique<RenderSystem>(mRenderAdapter, mResourceManager, mTerrain.get(), &mParticles));
 

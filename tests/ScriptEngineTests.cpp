@@ -5,6 +5,7 @@
 #include "AssetPaths.h"
 #include "Editor/EditorSceneIO.h"
 #include "Editor/EditorContext.h"
+#include "PointerPicking.h"
 #include <d3d12sdklayers.h>
 #include <filesystem>
 #include <fstream>
@@ -50,17 +51,149 @@ static entt::entity Add(Engine& engine, const std::string& tag, const std::strin
     return entity;
 }
 
+static void TestPointerPicking(const fs::path& assets, bool geometryOnly = false)
+{
+    const auto center = MakeViewportPointer({400.0f, 300.0f}, {800.0f, 600.0f});
+    Check(center && center->viewportUV == glm::vec2(0.5f), "Center pointer conversion failed");
+    Check(!MakeViewportPointer({800.0f, 300.0f}, {800.0f, 600.0f}), "Right edge must be outside");
+    Check(!MakeViewportPointer({-1.0f, 300.0f}, {800.0f, 600.0f}), "Negative pointer accepted");
+    Check(!MakeViewportPointer({0.0f, 0.0f}, {0.0f, 600.0f}), "Empty viewport accepted");
+    const auto highDpi = MakeViewportPointer({800.0f, 600.0f}, {1600.0f, 1200.0f});
+    Check(highDpi && highDpi->viewportUV == center->viewportUV && highDpi->aspectRatio == center->aspectRatio,
+        "DPI scaling changed the pointer ray");
+
+    entt::registry registry;
+    ResourceManager resources;
+    const auto camera = registry.create();
+    registry.emplace<TagComponent>(camera, "PointerCamera");
+    auto& cameraTransform = registry.emplace<TransformComponent>(camera, glm::vec3(0), glm::vec3(0), glm::vec3(1));
+    auto& cameraComponent = registry.emplace<CameraComponent>(camera);
+    cameraComponent.fov = glm::half_pi<float>();
+    cameraComponent.nearZ = 0.1f;
+    cameraComponent.farZ = 100.0f;
+    cameraComponent.aspectRatio = 9.0f; // Cached camera aspect must not override render-target aspect.
+    const auto ray = PointerPicking::MakeRay(*center, cameraComponent, cameraTransform);
+    Check(ray && glm::length(ray->direction - glm::vec3(0, 0, 1)) < 0.0001f, "Center ray is not camera forward");
+    Check(!PointerPicking::IntersectTriangle(*ray, {-0.5f, 1.5f, 2.0f}, {1.5f, -0.5f, 2.0f},
+        {1.5f, 1.5f, 2.0f}, true, false, ray->farDistance), "AABB overlap alone must not count as a triangle hit");
+    const auto wide = PointerPicking::MakeRay({{0.75f, 0.5f}, 2.0f}, cameraComponent, cameraTransform);
+    const auto square = PointerPicking::MakeRay({{0.75f, 0.5f}, 1.0f}, cameraComponent, cameraTransform);
+    Check(wide && square && wide->direction.x > square->direction.x &&
+        std::abs(glm::length(wide->direction) - 1.0f) < 0.0001f, "Aspect or ray normalization is incorrect");
+    cameraTransform.rotation.y = glm::half_pi<float>();
+    const auto rotated = PointerPicking::MakeRay(*center, cameraComponent, cameraTransform);
+    Check(rotated && glm::length(rotated->direction - glm::vec3(1, 0, 0)) < 0.0001f, "Camera rotation was ignored");
+    cameraTransform.rotation = glm::vec3(0);
+
+    const auto material = resources.CreateSolidMaterial("Pointer test", glm::vec3(1), 0.5f);
+    const auto mesh = resources.CreateCube(material);
+    const auto addMesh = [&](const char* name, glm::vec3 position, glm::vec3 rotation, glm::vec3 scale)
+    {
+        const auto entity = registry.create();
+        registry.emplace<TagComponent>(entity, name);
+        registry.emplace<TransformComponent>(entity, position, rotation, scale);
+        registry.emplace<MeshComponent>(entity, mesh);
+        return entity;
+    };
+    const auto farEntity = addMesh("Far", {0, 0, 8}, {0, 0, 0}, {2, 2, 2});
+    const auto nearEntity = addMesh("Near", {0, 0, 4}, {0, 0.3f, 0.2f}, {1, 2, 0.5f});
+    const auto outside = addMesh("Outside", {10, 0, 2}, {0, 0, 0}, {1, 1, 1});
+    const auto invisible = registry.create();
+    registry.emplace<TransformComponent>(invisible, glm::vec3(0, 0, 2), glm::vec3(0), glm::vec3(1));
+    registry.emplace<RigidbodyComponent>(invisible);
+    const auto pick = [&]
+    {
+        float closest = ray->farDistance;
+        return PointerPicking::PickMeshes(registry, resources, *ray, closest);
+    };
+    Check(pick() == nearEntity, "Closest transformed visual mesh was not selected");
+    registry.get<TransformComponent>(nearEntity).position.x = 5.0f;
+    Check(pick() == farEntity, "Moving a mesh away did not expose the rear mesh");
+    registry.get<TransformComponent>(nearEntity).position.x = 0.0f;
+    registry.get<TransformComponent>(nearEntity).scale.x = -1.0f;
+    Check(pick() == nearEntity, "Mirrored mesh was not picked");
+    registry.get<TransformComponent>(nearEntity).scale.x = 1.0f;
+    cameraComponent.farZ = 3.0f;
+    const auto shortRay = PointerPicking::MakeRay(*center, cameraComponent, cameraTransform);
+    float closest = shortRay->farDistance;
+    Check(PointerPicking::PickMeshes(registry, resources, *shortRay, closest) == entt::null, "Far clip plane ignored");
+    cameraComponent.farZ = 100.0f;
+    cameraComponent.nearZ = 6.0f;
+    const auto nearClipped = PointerPicking::MakeRay(*center, cameraComponent, cameraTransform);
+    closest = nearClipped->farDistance;
+    Check(PointerPicking::PickMeshes(registry, resources, *nearClipped, closest) == farEntity, "Near clip plane ignored");
+    cameraComponent.nearZ = 0.1f;
+    std::cout << "PASS: pointer geometry, viewport boundaries, DPI, camera rotation, aspect, occlusion and clipping\n";
+    if (geometryOnly)
+    {
+        return;
+    }
+
+    Write(assets / "Scripts/PointerTest.lua", R"(return {
+        OnUpdate = function(self)
+            local camera = Entity.FindByName("PointerCamera")
+            local origin, direction = Input.GetPointerRay(camera)
+            local hovered = Input.GetHoveredEntity(camera)
+            local clickOrigin, clickDirection = Input.GetClickRay(camera)
+            local expected = self.entity:GetPosition()
+            if expected.x == 0 then
+                assert(origin == nil and direction == nil and hovered == nil)
+            else
+                assert(origin and direction and math.abs(direction.z - 1) < 0.0001)
+                assert(hovered and hovered:HasRigidbody() == false)
+                assert(hovered == Entity.FindByName(expected.x == 1 and "Near" or "Far"))
+            end
+            if expected.y == 1 then
+                assert(clickOrigin and clickDirection and math.abs(clickDirection.z - 1) < 0.0001)
+            else
+                assert(clickOrigin == nil and clickDirection == nil)
+            end
+        end
+    })");
+    ScriptRuntime runtime(assets);
+    runtime.SetResources(&resources);
+    runtime.Bind(registry);
+    ScriptComponent script;
+    script.path = "Scripts/PointerTest.lua";
+    auto instance = runtime.Create(invisible, script);
+    const auto update = [&](float expectedHit, bool click, std::optional<ViewportPointer> pointer)
+    {
+        registry.get<TransformComponent>(invisible).position = {expectedHit, click ? 1.0f : 0.0f, 0.0f};
+        runtime.SetInput(InputState{}, false, true);
+        runtime.SetClick(click ? center : std::nullopt);
+        runtime.SetPointer(pointer);
+        Check(runtime.Call(instance, "OnUpdate"), "Lua pointer/click API regression");
+    };
+    update(1.0f, false, center);
+    update(1.0f, true, center);
+    registry.destroy(nearEntity);
+    update(2.0f, false, center);
+    update(0.0f, false, std::nullopt); // Outside, focus loss or editor interception.
+    update(0.0f, true, std::nullopt); // Click is independent from the hover sample.
+    runtime.Release(instance);
+    runtime.Unbind();
+    registry.destroy(outside);
+    std::cout << "PASS: pointer ray, visual mesh hover, clipping, DPI and legacy click ray\n";
+}
+
 int main(int argc, char** argv)
 {
     try
     {
-        Check(argc == 3, "Expected project and fixture root");
+        Check(argc == 3 || (argc == 4 && std::string_view(argv[3]) == "--pointer-geometry-only"),
+            "Expected project and fixture root, optionally --pointer-geometry-only");
         const auto project = fs::absolute(AssetPaths::FromUtf8(argv[1]));
         const auto fixtures = fs::absolute(AssetPaths::FromUtf8(argv[2]));
+        if (argc == 4)
+        {
+            TestPointerPicking(fixtures, true);
+            return 0;
+        }
         const auto assets = fixtures / L"Lua assets тест";
         fs::create_directories(assets / "Scenes"); fs::create_directories(assets / "Scripts");
         fs::copy(project / "Scripts", assets / "Scripts", fs::copy_options::recursive | fs::copy_options::overwrite_existing);
         fs::copy_file(project / "Scenes/LuaDemo.json", assets / "Scenes/LuaDemo.json", fs::copy_options::overwrite_existing);
+        TestPointerPicking(assets);
         auto variedCase = AssetPaths::ToUtf8(assets / "Scripts/Rotate.lua");
         for (auto& c : variedCase) if (c >= 'A' && c <= 'Z') c = char(c + 'a' - 'A');
         Check(AssetPaths::ScriptPath(assets, variedCase).starts_with("Scripts/"), "Windows path case broke relative script paths");

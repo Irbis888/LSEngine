@@ -1,10 +1,14 @@
-param([ValidateSet('Debug','Release')][string]$Configuration='Debug')
+param(
+    [ValidateSet('Debug','Release')][string]$Configuration = 'Debug',
+    [string]$PlatformToolset = '',
+    [switch]$PointerGeometryOnly
+)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $output = Join-Path $PSScriptRoot ".build\script-tests-$Configuration"
 New-Item -ItemType Directory -Force $output | Out-Null
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-$installation = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$installation = & $vswhere -prerelease -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
 if (!$installation) { throw 'Visual Studio C++ tools are required.' }
 $vcvars = Join-Path $installation 'VC\Auxiliary\Build\vcvars64.bat'
 $env:PATH = (Split-Path $vswhere) + ';' + $env:PATH # vcvars64.bat calls vswhere by name.
@@ -15,15 +19,22 @@ foreach ($line in $environmentLines) {
 }
 $project = Join-Path $repo 'Chapter 9 Texturing\Try2'
 $msbuild = Join-Path $installation 'MSBuild\Current\Bin\MSBuild.exe'
-& $msbuild (Join-Path $repo 'external\enkiTS\enkiTS.vcxproj') /nologo /verbosity:minimal "/p:Configuration=$Configuration" /p:Platform=x64
+$toolsetArgs = @()
+if ($PlatformToolset) {
+    $toolsetArgs += "/p:PlatformToolset=$PlatformToolset"
+}
+& $msbuild (Join-Path $repo 'external\enkiTS\enkiTS.vcxproj') /nologo /verbosity:minimal "/p:Configuration=$Configuration" /p:Platform=x64 @toolsetArgs
 if ($LASTEXITCODE -ne 0) { throw 'enkiTS library did not build.' }
-& $msbuild (Join-Path $repo 'external/lua/Lua.vcxproj') /nologo /verbosity:minimal "/p:Configuration=$Configuration" /p:Platform=x64
+& $msbuild (Join-Path $repo 'external/lua/Lua.vcxproj') /nologo /verbosity:minimal "/p:Configuration=$Configuration" /p:Platform=x64 @toolsetArgs
 if ($LASTEXITCODE -ne 0) { throw 'Lua library did not build.' }
 $compilerArgs = @('/nologo', '/MP2', '/std:c++20', '/permissive', '/EHsc', '/W3', '/utf-8', '/DUNICODE', '/D_UNICODE',
     "/I$project", "/I$(Join-Path $repo 'external/lua/lua-5.5.1/src')", "/I$(Join-Path $repo 'IMGUI_works\src')", "/I$(Join-Path $repo 'IMGUI_works/ThirdParty/imgui')", "/I$(Join-Path $repo 'external\enkiTS\src')", "/I$(Join-Path $repo 'Common')", "/I$(Join-Path $repo 'external\tracy\public')",
     "/Fo$output\", "/Fd$output\", "/Fe$output\ScriptEngineTests.exe",
     (Join-Path $PSScriptRoot 'ScriptEngineTests.cpp'), (Join-Path $repo 'IMGUI_works/src/Editor/EditorSceneIO.cpp'),
     (Join-Path $project 'ScriptRuntime.cpp'), (Join-Path $project 'ScriptSystem.cpp'), (Join-Path $project 'AssetPaths.cpp'),
+    (Join-Path $project 'ParticleSystem.cpp'), (Join-Path $project 'AnimationSystem.cpp'),
+    (Join-Path $project 'AnimationGraphResource.cpp'), (Join-Path $project 'AnimationGraphPlayback.cpp'),
+    (Join-Path $project 'AnimationDemoController.cpp'), (Join-Path $project 'SkeletalImport.cpp'),
     (Join-Path $project 'Engine.cpp'), (Join-Path $project 'Project.cpp'), (Join-Path $project 'SceneSerializer.cpp'), (Join-Path $project 'Terrain.cpp'), (Join-Path $project 'TerrainSystem.cpp'), (Join-Path $project 'D3DTerrain.cpp'), (Join-Path $project 'D3DEditorViewport.cpp'), (Join-Path $project 'D3DSurfaceMaterials.cpp'), (Join-Path $project 'CameraControllerSystem.cpp'),
     (Join-Path $project 'PhysicsSystem.cpp'), (Join-Path $project 'SceneFactory.cpp'), (Join-Path $project 'DemoScene.cpp'),
     (Join-Path $repo 'Common\GameTimer.cpp'),
@@ -32,8 +43,10 @@ $compilerArgs = @('/nologo', '/MP2', '/std:c++20', '/permissive', '/EHsc', '/W3'
     (Join-Path $project 'Commons.cpp'),
     (Join-Path $repo 'Common\DDSTextureLoader.cpp'), (Join-Path $repo 'Common\MathHelper.cpp'),
     (Join-Path $repo 'Chapter 9 Texturing\TexColumns\CustomBuffer.cpp'),
-    '/link', (Join-Path $repo "external/enkiTS/.build/x64/$Configuration/enkiTS.lib"), (Join-Path $repo "external/lua/.build/x64/$Configuration/Lua.lib"), (Join-Path $repo 'Libs\assimp-vc143-mt.lib'), 'd3d12.lib', 'dxgi.lib', 'd3dcompiler.lib', 'user32.lib')
-if ($Configuration -eq 'Debug') { $compilerArgs = @('/MDd','/Od','/Zi','/D_DEBUG') + $compilerArgs }
+    (Join-Path $repo 'IMGUI_works/ThirdParty/imgui/imgui.cpp'), (Join-Path $repo 'IMGUI_works/ThirdParty/imgui/imgui_draw.cpp'),
+    (Join-Path $repo 'IMGUI_works/ThirdParty/imgui/imgui_widgets.cpp'), (Join-Path $repo 'IMGUI_works/ThirdParty/imgui/imgui_tables.cpp'),
+    '/link', (Join-Path $repo "external/enkiTS/.build/x64/$Configuration/enkiTS.lib"), (Join-Path $repo "external/lua/.build/x64/$Configuration/Lua.lib"), (Join-Path $repo 'Libs\assimp-vc143-mt.lib'), 'd3d12.lib', 'dxgi.lib', 'd3dcompiler.lib', 'user32.lib', 'Shlwapi.lib')
+if ($Configuration -eq 'Debug') { $compilerArgs = @('/MDd','/Od','/Z7','/D_DEBUG') + $compilerArgs }
 else { $compilerArgs = @('/MD','/O2','/DNDEBUG') + $compilerArgs }
 & cl.exe @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'Script integration tests did not compile.' }
@@ -42,6 +55,10 @@ Push-Location $project
 try {
     # Expected script errors go to stderr; Windows PowerShell 5.1 would make them terminating.
     $ErrorActionPreference = 'Continue'
-    & (Join-Path $output 'ScriptEngineTests.exe') $project (Join-Path $output 'fixtures')
+    $testArgs = @($project, (Join-Path $output 'fixtures'))
+    if ($PointerGeometryOnly) {
+        $testArgs += '--pointer-geometry-only'
+    }
+    & (Join-Path $output 'ScriptEngineTests.exe') @testArgs
     if ($LASTEXITCODE -ne 0) { throw 'Script integration tests failed.' }
 } finally { Pop-Location }

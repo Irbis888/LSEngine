@@ -40,6 +40,9 @@
     <ClInclude Include="ScriptRuntime.h">
       <Filter>Engine\Scripting</Filter>
     </ClInclude>
+    <ClInclude Include="PointerPicking.h">
+      <Filter>Engine\Scripting</Filter>
+    </ClInclude>
     <ClInclude Include="ScriptSystem.h">
       <Filter>Engine\Scripting</Filter>
     </ClInclude>

@@ -81,6 +81,8 @@ void ScriptSystem::EndPlay()
 void ScriptSystem::DestroyAll()
 {
     mStopping = true;
+    mRuntime.SetPointer(std::nullopt);
+    mRuntime.SetClick(std::nullopt);
     DiscardSpawns();
     mRuntime.ClearCommands();
     while (!mInstances.empty())
@@ -139,6 +141,7 @@ void ScriptSystem::Update(entt::registry& registry, const FrameContext& context)
     if (!mPlaying || !mReady || mRegistry != &registry) return;
     mRuntime.SetInput(context.input, ImGuiBridge::WantsCaptureInput(), true);
     mRuntime.SetClick(context.click);
+    mRuntime.SetPointer(context.pointer);
     Sync();
     // Objects spawned by OnInit of instances started just now are complete before their OnUpdate.
     FlushSpawns();
@@ -157,6 +160,8 @@ void ScriptSystem::FixedUpdate(const FrameContext& context)
     if (!mPlaying || !mReady || !mRegistry) return;
     // Edge events belong exclusively to OnUpdate: never repeat a press across substeps.
     mRuntime.SetInput(context.input, ImGuiBridge::WantsCaptureInput(), false);
+    mRuntime.SetClick(std::nullopt);
+    mRuntime.SetPointer(context.pointer);
     Sync();
     FlushSpawns();
     FlushDestructions();

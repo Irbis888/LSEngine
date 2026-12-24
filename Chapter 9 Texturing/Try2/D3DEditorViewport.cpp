@@ -13,6 +13,11 @@ void D3DRenderAdapter::CollectEditorTargets()
     }
 }
 
+glm::uvec2 D3DRenderAdapter::GetEditorViewportSize() const
+{
+    return mEditorTarget ? glm::uvec2(mEditorTarget->width, mEditorTarget->height) : glm::uvec2(0);
+}
+
 uint64_t D3DRenderAdapter::ResizeEditorViewport(uint32_t width, uint32_t height)
 {
     if (!width || !height)

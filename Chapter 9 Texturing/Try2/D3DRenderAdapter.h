@@ -48,6 +48,7 @@ public:
         return mSurfaceDiagnostic;
     }
     uint64_t ResizeEditorViewport(uint32_t width, uint32_t height) override;
+    glm::uvec2 GetEditorViewportSize() const override;
     void BeginScene(bool editor, bool visible) override;
     void EndScene() override;
     void SetRenderEntity(entt::entity entity) override;

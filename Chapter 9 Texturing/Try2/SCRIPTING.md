@@ -239,6 +239,69 @@ API inputs must be finite and fit the relevant C++ representation.
 Constants: A–Z, Space, Enter, Left/Right/Up/Down, Delete, Shift and Escape.
 `Log(...)`/`print(...)` write prefixed messages to the application's log/console.
 
+### Pointer rays and visual hover
+
+Pass the camera entity (with `CameraComponent` and `TransformComponent`). Use the camera
+that renders the game scene, normally `Entity.FindByName("Camera")`.
+
+| Function | Returns |
+|---|---|
+| `Input.GetPointerRay(camera)` | Camera world position and a unit-length world direction (`Vec3, Vec3`), or `nil` if the pointer is unavailable |
+| `Input.GetHoveredEntity(camera)` | Safe `Entity` reference to the closest hit visual surface within that camera's near/far planes, or `nil` |
+| `Input.GetClickRay(camera)` | Existing click-only ray (`Vec3, Vec3`); available on the left-click edge in `OnUpdate`, otherwise no values |
+
+The pointer is sampled once per application frame, before fixed and variable script updates.
+It does not depend on mouse buttons, `IsKeyPressed`, or physics. In the editor only the main
+scene viewport image routes hover; its real render-target pixel dimensions determine the
+projection aspect ratio (including during resize). In standalone mode the Win32 client
+coordinates and dimensions are used. Unfocused/minimized windows, pointer positions outside
+the image/client area, and editor widgets, popups, active input and gizmos block hover.
+The ray uses the supplied camera's current transform and vertical FOV in radians, not its
+cached aspect ratio. With a valid pointer, invalid/deleted entity references or missing
+camera components produce the usual scene API error; an invalid camera projection gives `nil`.
+
+Hover tests rendered mesh triangles, not Rigidbody or Collider components. It uses the
+renderer world transform, material override precedence, backface culling, current skinning
+palette, and terrain heightfield grids. Loading/failed meshes are ignored. All scripts querying
+the same camera in one script update share the first hover result, avoiding repeated work and
+selection changes caused by one object's script modifying its transform. Results are reset on
+each update/fixed step and scene/session bind. Entity references follow normal `IsValid()` rules.
+
+This is a synchronous geometric query, distinct from the editor's asynchronous GPU ID picking.
+Standard material alpha is considered, including the base-level alpha of supported RGBA8/BGRA8
+textures. Custom shader displacement/discard, compressed texture alpha, mip filtering,
+nonstandard depth/blend ordering, terrain LOD hysteresis and particle effects are not reproduced
+pixel-for-pixel. For overlapping opaque meshes it selects the closest actual triangle, not the
+closest object origin or bounding box. Animation preview clicks retain the old click API.
+
+Example for a game script attached to each 3D menu sign (not engine behavior):
+
+```lua
+return {
+    parameters = { cameraName = "Camera", tiltDegrees = 6, speed = 10 },
+
+    OnInit = function(self)
+        self.baseRotation = self.entity:GetRotation()
+        self.tilt = 0
+    end,
+
+    OnUpdate = function(self, dt)
+        local camera = Entity.FindByName(self.params.cameraName)
+        local hovered = camera and Input.GetHoveredEntity(camera)
+        local target = hovered == self.entity and math.rad(self.params.tiltDegrees) or 0
+        self.tilt = self.tilt + (target - self.tilt) * (1 - math.exp(-self.params.speed * dt))
+        self.entity:SetRotation(self.baseRotation + Vec3(self.tilt, 0, 0))
+    end
+}
+```
+
+Use the camera's actual scene tag instead of `Camera` if needed. No scene assets or engine-side
+animation components are required. The regression case `TestPointerPicking` in
+`tests/ScriptEngineTests.cpp` exercises coordinate mapping, camera rotation, aspect ratio,
+mesh overlap, transforms, clipping, Lua return values and click compatibility.
+Run `tests/RunScriptEngineTests.ps1 -Configuration Debug` for the whole suite, or add
+`-PointerGeometryOnly` to run the geometry regression without loading Lua fixtures or D3D12.
+
 Objects spawned by an OnInit that ran inside an update or fixed step (lazy enable, hot reload)
 receive their components right after that synchronization, before the frame's OnUpdate.
 

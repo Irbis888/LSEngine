@@ -74,6 +74,8 @@ struct Mesh
     };
 
     std::vector<Submesh> submeshes;
+    // Immutable static geometry bounds, computed lazily by visual picking.
+    std::optional<AABB> pickingBounds;
     uint32_t materialVersion = 1;
     const std::vector<Vertex>& GetVertices() const { return sharedGeometry ? sharedGeometry->vertices : vertices; }
     const std::vector<uint32_t>& GetIndices() const { return sharedGeometry ? sharedGeometry->indices : indices; }
@@ -318,9 +320,24 @@ public:
 
     Mesh& GetMesh(MeshID id);
     Material& GetMaterial(MaterialID id);
+    Mesh* TryGetMesh(MeshID id)
+    {
+        const auto found = mMeshes.find(id);
+        return found == mMeshes.end() ? nullptr : &found->second;
+    }
+    const Material* TryGetMaterial(MaterialID id) const
+    {
+        const auto found = mMaterials.find(id);
+        return found == mMaterials.end() ? nullptr : &found->second;
+    }
 
     TextureID LoadTexture(const std::wstring& filename);
     Texture& GetTexture(TextureID id);
+    const Texture* TryGetTexture(TextureID id) const
+    {
+        const auto found = mTextures.find(id);
+        return found == mTextures.end() ? nullptr : &found->second;
+    }
     void RefreshTextureIfChanged(TextureID id);
 
     void PrintAllMeshes() const;

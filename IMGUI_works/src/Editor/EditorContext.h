@@ -44,6 +44,7 @@ struct EditorViewportState
     uint64_t sceneGeneration = 0;
     entt::entity observedSelection = entt::null;
     std::optional<glm::vec2> sceneClick;
+    std::optional<ViewportPointer> scenePointer;
 
     bool ScreenToPixel(ImVec2 position, uint32_t& pixelX, uint32_t& pixelY) const;
     void ReadImageClick(ImVec2 uvMinimum = {0, 0}, ImVec2 uvMaximum = {1, 1});

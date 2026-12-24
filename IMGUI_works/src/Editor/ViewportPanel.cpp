@@ -9,6 +9,7 @@ void Editor_DrawViewport(EditorContext& context)
 {
     auto& viewport = context.viewport;
     viewport.sceneClick.reset();
+    viewport.scenePointer.reset();
     viewport.animationPreviewVisible = false;
     viewport.animationPreviewHovered = false;
     viewport.visible = false;
@@ -54,6 +55,12 @@ void Editor_DrawViewport(EditorContext& context)
     viewport.height = std::clamp(uint32_t(imageSize.y * pixelScale.y), 1u, 8192u);
     auto& renderer = context.engine->GetRenderer();
     const uint64_t texture = renderer.ResizeEditorViewport(viewport.width, viewport.height);
+    const auto targetSize = renderer.GetEditorViewportSize();
+    if (targetSize.x && targetSize.y)
+    {
+        viewport.width = targetSize.x;
+        viewport.height = targetSize.y;
+    }
     viewport.imageMinimum = ImGui::GetCursorScreenPos();
     ImGui::Image(ImTextureID(texture), imageSize);
     viewport.imageMaximum = ImGui::GetItemRectMax();
@@ -75,6 +82,15 @@ void Editor_DrawViewport(EditorContext& context)
 
     const ImVec2 mousePosition = ImGui::GetMousePos();
     const bool gizmoActive = gizmoEnabled && (ImGuizmo::IsOver() || ImGuizmo::IsUsing());
+    uint32_t pointerX = 0;
+    uint32_t pointerY = 0;
+    if (viewport.hovered && !gizmoActive && !ImGui::GetIO().AppFocusLost &&
+        !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive() &&
+        viewport.ScreenToPixel(mousePosition, pointerX, pointerY))
+    {
+        const glm::vec2 targetSizePixels(viewport.width, viewport.height);
+        viewport.scenePointer = MakeViewportPointer(glm::vec2(pointerX, pointerY) + 0.5f, targetSizePixels);
+    }
     if (viewport.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !gizmoActive)
     {
         viewport.pointerDown = true;

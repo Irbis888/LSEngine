@@ -1,5 +1,6 @@
 #include "ScriptRuntime.h"
 #include "ParticleSystem.h"
+#include "PointerPicking.h"
 #include "AssetPaths.h"
 // Lua is built as C++ (including exception unwinding), with matching core API linkage.
 #include <lua.h>
@@ -134,6 +135,10 @@ struct ScriptRuntime::Impl
 	InputState input{};
     ParticleSystem* particles = nullptr;
     std::optional<ViewportClick> click;
+    std::optional<ViewportPointer> pointer;
+    ResourceManager* resources = nullptr;
+    TerrainSystem* terrain = nullptr;
+    std::unordered_map<entt::entity, entt::entity> hoveredEntities;
 	std::function<void(std::string_view, std::string)> uiPublisher;
 	uint32_t instructionLimit = 200000;
 	lua_Integer randomSeed = 0;
@@ -383,19 +388,71 @@ struct ScriptRuntime::Impl
         const auto entity = self.Entity(state);
         const auto& camera = self.ComponentOf<CameraComponent>(entity);
         const auto& transform = self.ComponentOf<TransformComponent>(entity);
-        const auto& uv = self.click->viewportUV;
-        const float tangent = std::tan(camera.fov * 0.5f);
-        const float horizontal = (uv.x * 2.0f - 1.0f) * tangent * self.click->aspectRatio;
-        const float vertical = (1.0f - uv.y * 2.0f) * tangent;
-        const auto rotation = DirectX::XMMatrixRotationRollPitchYaw(
-            transform.rotation.x, transform.rotation.y, transform.rotation.z);
-        const auto viewDirection = DirectX::XMVectorSet(horizontal, vertical, 1.0f, 0.0f);
-        const auto direction = DirectX::XMVector3Normalize(DirectX::XMVector3TransformNormal(viewDirection, rotation));
-        DirectX::XMFLOAT3 worldDirection;
-        DirectX::XMStoreFloat3(&worldDirection, direction);
+        float distanceScale = 0.0f;
+        const auto direction = PointerPicking::CameraDirection(*self.click, camera, transform, distanceScale);
         PushVector(state, transform.position);
-        PushVector(state, {worldDirection.x, worldDirection.y, worldDirection.z});
+        PushVector(state, direction);
         return 2;
+    }
+
+    std::optional<PointerPicking::Ray> GetPointerRay(lua_State* state)
+    {
+        RequireCallback();
+        if (!pointer)
+        {
+            return std::nullopt;
+        }
+        const auto entity = Entity(state);
+        return PointerPicking::MakeRay(*pointer, ComponentOf<CameraComponent>(entity),
+            ComponentOf<TransformComponent>(entity));
+    }
+
+    static int PointerRay(lua_State* state)
+    {
+        const auto ray = Self(state).GetPointerRay(state);
+        if (!ray)
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+        PushVector(state, ray->origin);
+        PushVector(state, ray->direction);
+        return 2;
+    }
+
+    static int HoveredEntity(lua_State* state)
+    {
+        auto& self = Self(state);
+        const auto ray = self.GetPointerRay(state);
+        if (!ray || !self.resources)
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+        const auto camera = self.Entity(state);
+        auto found = self.hoveredEntities.find(camera);
+        if (found == self.hoveredEntities.end())
+        {
+            float closest = ray->farDistance;
+            auto hovered = PointerPicking::PickMeshes(*self.registry, *self.resources, *ray, closest);
+            if (self.terrain)
+            {
+                const auto terrainHit = PointerPicking::PickTerrain(*self.registry, *self.terrain, *ray, closest);
+                if (terrainHit != entt::null)
+                {
+                    hovered = terrainHit;
+                }
+            }
+            found = self.hoveredEntities.emplace(camera, hovered).first;
+        }
+        const auto hovered = found->second;
+        if (hovered == entt::null || !self.registry->valid(hovered))
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+        self.PushEntity(self.Ref(hovered));
+        return 1;
     }
 
     static int SetAnimationParameter(lua_State* state)
@@ -614,6 +671,8 @@ struct ScriptRuntime::Impl
 		lua_newtable(state);
 		Function("IsKeyDown", Guard<Key<0>>); Function("IsKeyPressed", Guard<Key<1>>); Function("IsKeyReleased", Guard<Key<2>>);
         Function("GetClickRay", Guard<ClickRay>);
+        Function("GetPointerRay", Guard<PointerRay>);
+        Function("GetHoveredEntity", Guard<HoveredEntity>);
 		lua_setfield(state, env, "Input");
         lua_newtable(state);
         Function("PlayAt", Guard<PlayParticle<false>>);
@@ -727,10 +786,14 @@ ScriptRuntime::~ScriptRuntime() = default;
 void ScriptRuntime::Bind(entt::registry& registry)
 {
 	mImpl->CheckThread(); mImpl->registry = &registry; ++mImpl->generation; ClearCommands(); mImpl->prefabs.clear(); mImpl->sources.clear();
+    SetPointer(std::nullopt);
+    SetClick(std::nullopt);
 }
 void ScriptRuntime::Unbind()
 {
 	mImpl->CheckThread(); ClearCommands(); mImpl->registry = nullptr; ++mImpl->generation;
+    SetPointer(std::nullopt);
+    SetClick(std::nullopt);
 }
 void ScriptRuntime::SetUiPublisher(std::function<void(std::string_view, std::string)> publisher)
 {
@@ -744,6 +807,20 @@ void ScriptRuntime::SetParticles(ParticleSystem* particles)
     mImpl->particles = particles;
 }
 
+void ScriptRuntime::SetResources(ResourceManager* resources)
+{
+    mImpl->CheckThread();
+    mImpl->resources = resources;
+    mImpl->hoveredEntities.clear();
+}
+
+void ScriptRuntime::SetTerrain(TerrainSystem* terrain)
+{
+    mImpl->CheckThread();
+    mImpl->terrain = terrain;
+    mImpl->hoveredEntities.clear();
+}
+
 void ScriptRuntime::SetInput(const InputState& input, bool captured, bool allowEdges)
 {
 	mImpl->CheckThread(); mImpl->input = input; mImpl->captured = captured; mImpl->allowEdges = allowEdges;
@@ -753,6 +830,13 @@ void ScriptRuntime::SetClick(std::optional<ViewportClick> click)
 {
     mImpl->CheckThread();
     mImpl->click = click;
+}
+
+void ScriptRuntime::SetPointer(std::optional<ViewportPointer> pointer)
+{
+    mImpl->CheckThread();
+    mImpl->pointer = pointer;
+    mImpl->hoveredEntities.clear();
 }
 ScriptRuntime::Description ScriptRuntime::Describe(const std::string& path)
 {

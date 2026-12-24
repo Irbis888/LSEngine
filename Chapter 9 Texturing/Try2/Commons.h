@@ -63,6 +63,18 @@ struct ViewportClick
     float aspectRatio;
 };
 
+using ViewportPointer = ViewportClick;
+
+inline std::optional<ViewportPointer> MakeViewportPointer(glm::vec2 point, glm::vec2 size)
+{
+    if (!(std::isfinite(size.x) && std::isfinite(size.y) && size.x > 0.0f && size.y > 0.0f && point.x >= 0.0f && point.y >= 0.0f &&
+        point.x < size.x && point.y < size.y))
+    {
+        return std::nullopt;
+    }
+    return ViewportPointer{point / size, size.x / size.y};
+}
+
 struct FrameContext
 {
     GameTimer& timer;
@@ -70,6 +82,7 @@ struct FrameContext
 
     float physDT;
     std::optional<ViewportClick> click;
+    std::optional<ViewportPointer> pointer;
 };
 
 
@@ -237,6 +250,10 @@ public:
     virtual uint64_t ResizeEditorViewport(uint32_t width, uint32_t height)
     {
         return 0;
+    }
+    virtual glm::uvec2 GetEditorViewportSize() const
+    {
+        return glm::uvec2(0);
     }
     virtual void BeginScene(bool editor, bool visible) {}
     virtual void EndScene() {}

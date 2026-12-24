@@ -124,15 +124,9 @@ int Application::Run()
 			mFrameContext.timer = mTimer;
 			mFrameContext.input = mInput;
             mFrameContext.click.reset();
+            mFrameContext.pointer.reset();
 
 			ImGuiBridge::ProcessInput(mInput);
-
-			while (accumulator >= fixed_dt && steps < maxSteps)
-			{
-				PhysicsUpdate(mFrameContext);
-				accumulator -= fixed_dt;
-				steps++;
-			}
 
 			if (true)
 			{
@@ -147,6 +141,22 @@ int Application::Run()
                 const bool editorVisible = ImGuiBridge::IsVisible();
                 const auto& viewport = Editor_GetContext()->viewport;
                 const bool sceneVisible = !editorVisible || viewport.visible || viewport.animationPreviewVisible;
+                POINT cursor = {};
+                const bool pointerAvailable = !mMinimized && !mResizing && GetForegroundWindow() == mhMainWnd &&
+                    GetCursorPos(&cursor) && GetAncestor(WindowFromPoint(cursor), GA_ROOT) == mhMainWnd &&
+                    ScreenToClient(mhMainWnd, &cursor);
+                if (pointerAvailable)
+                {
+                    if (editorVisible)
+                    {
+                        mFrameContext.pointer = viewport.scenePointer;
+                    }
+                    else
+                    {
+                        const glm::vec2 clientSize(mClientWidth, mClientHeight);
+                        mFrameContext.pointer = MakeViewportPointer(glm::vec2(cursor.x, cursor.y) + 0.5f, clientSize);
+                    }
+                }
                 if (editorVisible)
                 {
                     if (sceneVisible && viewport.sceneClick && viewport.width && viewport.height)
@@ -163,6 +173,13 @@ int Application::Run()
                     {
                         mFrameContext.click = ViewportClick{(point + 0.5f) / size, size.x / size.y};
                     }
+                }
+                // Sample and route the pointer before any script callbacks, including fixed steps.
+                while (accumulator >= fixed_dt && steps < maxSteps)
+                {
+                    PhysicsUpdate(mFrameContext);
+                    accumulator -= fixed_dt;
+                    steps++;
                 }
                 Update(mFrameContext);
                 mRenderAdapter->BeginScene(editorVisible, sceneVisible);

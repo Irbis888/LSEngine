@@ -11,6 +11,7 @@
 
 // One interpreter per Engine. All methods must run on its creating thread.
 class ParticleSystem;
+class TerrainSystem;
 
 class ScriptRuntime
 {
@@ -49,8 +50,11 @@ public:
     void Bind(entt::registry& registry);
     void Unbind(); // Invalidates references even if ECS IDs are reused after swap.
     void SetParticles(ParticleSystem* particles);
+    void SetResources(ResourceManager* resources);
+    void SetTerrain(TerrainSystem* terrain);
     void SetInput(const InputState& input, bool captured, bool allowEdges);
     void SetClick(std::optional<ViewportClick> click);
+    void SetPointer(std::optional<ViewportPointer> pointer);
     void SetUiPublisher(std::function<void(std::string_view, std::string)> publisher);
     Description Describe(const std::string& path);
     Instance Create(entt::entity entity, const ScriptComponent& component);
