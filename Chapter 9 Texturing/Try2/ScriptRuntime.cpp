@@ -137,6 +137,7 @@ struct ScriptRuntime::Impl
     ParticleSystem* particles = nullptr;
     std::optional<ViewportClick> click;
     std::optional<ViewportPointer> pointer;
+    std::optional<glm::vec2> edgeScrollPointer;
     ResourceManager* resources = nullptr;
     TerrainSystem* terrain = nullptr;
     std::unordered_map<entt::entity, entt::entity> hoveredEntities;
@@ -592,6 +593,47 @@ struct ScriptRuntime::Impl
             ComponentOf<TransformComponent>(entity));
     }
 
+    static int PointerState(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        if ((!runtime.pointer && !runtime.edgeScrollPointer) || runtime.captured || !runtime.allowEdges)
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+        const auto coordinates = runtime.pointer ? runtime.pointer->viewportUV : *runtime.edgeScrollPointer;
+        lua_pushnumber(state, coordinates.x);
+        lua_pushnumber(state, coordinates.y);
+        lua_pushnumber(state, runtime.input.mouseDeltaX);
+        lua_pushnumber(state, runtime.input.mouseWheelDelta);
+        lua_pushboolean(state, runtime.input.mouseButtons[2]);
+        lua_pushnumber(state, runtime.input.mouseDeltaY);
+        lua_pushboolean(state, runtime.input.mouseButtonsPressed[2]);
+        return 7;
+    }
+
+    static int GroundBelow(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        const auto ground = runtime.Entity(state);
+        const auto origin = Vector(state, 2);
+        float distance = Float(state, 3);
+        if (!runtime.resources || distance <= 0.0f)
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+        const PointerPicking::Ray ray{origin, {0.0f, -1.0f, 0.0f}, 0.0f, distance};
+        if (PointerPicking::PickMeshes(*runtime.registry, *runtime.resources, ray, distance, ground) == entt::null)
+        {
+            lua_pushnil(state);
+            return 1;
+        }
+        lua_pushnumber(state, origin.y - distance);
+        return 1;
+    }
+
     static int PointerRay(lua_State* state)
     {
         const auto ray = Self(state).GetPointerRay(state);
@@ -718,6 +760,7 @@ struct ScriptRuntime::Impl
         Function("TriggerAnimation", Guard<TriggerAnimation>);
         Function("PlayAnimationClip", Guard<PlayAnimationClip>);
         Function("GetAnimationTime", Guard<AnimationTime>);
+        Function("GetGroundBelow", Guard<GroundBelow>);
 		lua_pop(state, 1);
 	}
     static int PlayAnimationClip(lua_State* state)
@@ -857,6 +900,7 @@ struct ScriptRuntime::Impl
 		Function("IsKeyDown", Guard<Key<0>>); Function("IsKeyPressed", Guard<Key<1>>); Function("IsKeyReleased", Guard<Key<2>>);
         Function("GetClickRay", Guard<ClickRay>);
         Function("GetPointerRay", Guard<PointerRay>);
+        Function("GetPointerState", Guard<PointerState>);
         Function("GetHoveredEntity", Guard<HoveredEntity>);
 		lua_setfield(state, env, "Input");
         lua_newtable(state);
@@ -1068,10 +1112,11 @@ void ScriptRuntime::SetClick(std::optional<ViewportClick> click)
     mImpl->click = click;
 }
 
-void ScriptRuntime::SetPointer(std::optional<ViewportPointer> pointer)
+void ScriptRuntime::SetPointer(std::optional<ViewportPointer> pointer, std::optional<glm::vec2> edgeScrollPointer)
 {
     mImpl->CheckThread();
     mImpl->pointer = pointer;
+    mImpl->edgeScrollPointer = edgeScrollPointer;
     mImpl->hoveredEntities.clear();
 }
 ScriptRuntime::Description ScriptRuntime::Describe(const std::string& path)

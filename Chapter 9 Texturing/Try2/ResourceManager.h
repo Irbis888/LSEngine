@@ -71,6 +71,7 @@ struct Mesh
         MaterialID importedMaterial = 0;
         std::string name;
         glm::vec3 center{0.0f};
+        std::optional<AABB> pickingBounds;
     };
 
     std::vector<Submesh> submeshes;

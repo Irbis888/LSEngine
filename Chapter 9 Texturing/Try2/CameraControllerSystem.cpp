@@ -1,5 +1,6 @@
 #include "CameraControllerSystem.h"
 #include "ImGuiBridge.h"
+#include "ScriptComponent.h"
 
 #include <cmath>
 
@@ -10,15 +11,23 @@ void CameraControllerSystem::Update(entt::registry& reg, const FrameContext& con
         return;
     }
 
-	const InputState& input = context.input;
-	if (mIsPlaying && mIsPlaying() && !input.mouseButtons[0])
-		return;
+    const InputState& input = context.input;
+    const bool playing = mIsPlaying && mIsPlaying();
+    if (playing && !input.mouseButtons[0])
+    {
+        return;
+    }
 	const float dt = context.timer.DeltaTime();
 	const glm::vec3 worldUp(0.0f, 1.0f, 0.0f);
 
 	reg.view<TransformComponent, CameraComponent>().each(
-		[&](TransformComponent& transform, CameraComponent&)
+		[&](entt::entity entity, TransformComponent& transform, CameraComponent&)
 		{
+            const auto* script = playing ? reg.try_get<ScriptComponent>(entity) : nullptr;
+            if (script && script->enabled)
+            {
+                return;
+            }
 			if (input.mouseButtons[0] && ImGuiBridge::IsCameraRotationAllowed())
 			{
 				transform.rotation.y += input.mouseDeltaX * mMouseSensitivity;

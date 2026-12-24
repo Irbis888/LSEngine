@@ -184,11 +184,15 @@ namespace PointerPicking
     }
 
     inline entt::entity PickMeshes(entt::registry& registry, ResourceManager& resources, const Ray& ray,
-        float& closest)
+        float& closest, entt::entity ground = entt::null)
     {
         entt::entity hovered = entt::null;
         for (const auto entity : registry.view<TransformComponent, MeshComponent>())
         {
+            if (ground != entt::null && entity != ground)
+            {
+                continue;
+            }
             const auto& component = registry.get<MeshComponent>(entity);
             auto* mesh = resources.TryGetMesh(component.meshID);
             if (!mesh || (mesh->state != ResourceState::Ready && !(mesh->isPrimitive && mesh->state == ResourceState::CpuReady)))
@@ -240,13 +244,41 @@ namespace PointerPicking
             }
             const bool mirrored = (transform.scale.x < 0.0f) ^ (transform.scale.y < 0.0f) ^ (transform.scale.z < 0.0f);
             const auto* overrideMaterial = registry.try_get<MaterialComponent>(entity);
-            for (const auto& submesh : mesh->submeshes)
+            for (auto& submesh : mesh->submeshes)
             {
                 const MaterialID materialID = overrideMaterial && overrideMaterial->material ? overrideMaterial->material :
                     (component.inlineMaterial ? component.inlineMaterial : submesh.material);
                 const auto* material = resources.TryGetMaterial(materialID);
                 const bool twoSided = material && material->base && material->base->twoSided;
                 const size_t end = (std::min)(indices.size(), size_t(submesh.indexOffset) + submesh.indexCount);
+                if (ground != entt::null)
+                {
+                    if (material && material->base && material->base->renderState.blendEnabled)
+                    {
+                        continue;
+                    }
+                    if (palette.empty() && !submesh.pickingBounds && submesh.indexOffset < end &&
+                        indices[submesh.indexOffset] < vertices.size())
+                    {
+                        glm::vec3 minimum = vertices[indices[submesh.indexOffset]].Position;
+                        glm::vec3 maximum = minimum;
+                        for (size_t index = submesh.indexOffset; index < end; ++index)
+                        {
+                            if (indices[index] < vertices.size())
+                            {
+                                const auto position = vertices[indices[index]].Position;
+                                minimum = glm::min(minimum, position);
+                                maximum = glm::max(maximum, position);
+                            }
+                        }
+                        submesh.pickingBounds = AABB{(minimum + maximum) * 0.5f, (maximum - minimum) * 0.5f};
+                    }
+                    if (palette.empty() && submesh.pickingBounds &&
+                        !IntersectsBounds(local, submesh.pickingBounds->Min(), submesh.pickingBounds->Max(), closest))
+                    {
+                        continue;
+                    }
+                }
                 for (size_t index = submesh.indexOffset; index + 2 < end; index += 3)
                 {
                     if (indices[index] >= vertices.size() || indices[index + 1] >= vertices.size() || indices[index + 2] >= vertices.size())
@@ -257,7 +289,7 @@ namespace PointerPicking
                     const auto& second = vertices[indices[index + 1]];
                     const auto& third = vertices[indices[index + 2]];
                     const auto hit = IntersectTriangle(local, VertexPosition(first, palette), VertexPosition(second, palette),
-                        VertexPosition(third, palette), twoSided, mirrored, closest);
+                        VertexPosition(third, palette), twoSided || ground != entt::null, mirrored, closest);
                     if (!hit)
                     {
                         continue;

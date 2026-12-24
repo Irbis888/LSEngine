@@ -125,6 +125,7 @@ int Application::Run()
 			mFrameContext.input = mInput;
             mFrameContext.click.reset();
             mFrameContext.pointer.reset();
+            mFrameContext.edgeScrollPointer.reset();
 
 			ImGuiBridge::ProcessInput(mInput);
 
@@ -142,9 +143,11 @@ int Application::Run()
                 const auto& viewport = Editor_GetContext()->viewport;
                 const bool sceneVisible = !editorVisible || viewport.visible || viewport.animationPreviewVisible;
                 POINT cursor = {};
-                const bool pointerAvailable = !mMinimized && !mResizing && GetForegroundWindow() == mhMainWnd &&
-                    GetCursorPos(&cursor) && GetAncestor(WindowFromPoint(cursor), GA_ROOT) == mhMainWnd &&
-                    ScreenToClient(mhMainWnd, &cursor);
+                const bool cursorSampled = !mMinimized && !mResizing &&
+                    GetForegroundWindow() == mhMainWnd && GetCursorPos(&cursor);
+                const bool cursorOverWindow = cursorSampled && GetAncestor(WindowFromPoint(cursor), GA_ROOT) == mhMainWnd;
+                const bool cursorInClientCoordinates = cursorSampled && ScreenToClient(mhMainWnd, &cursor);
+                const bool pointerAvailable = cursorOverWindow && cursorInClientCoordinates;
                 bool sceneUIBlocked = false;
                 if (mEngine && !editorVisible)
                 {
@@ -170,6 +173,14 @@ int Application::Run()
                         const glm::vec2 clientSize(mClientWidth, mClientHeight);
                         mFrameContext.pointer = MakeViewportPointer(glm::vec2(cursor.x, cursor.y) + 0.5f, clientSize);
                     }
+                }
+                if (!editorVisible && !sceneUIBlocked && cursorInClientCoordinates &&
+                    mClientWidth > 0 && mClientHeight > 0 &&
+                    (cursor.x < 0 || cursor.y < 0 || cursor.x >= mClientWidth || cursor.y >= mClientHeight))
+                {
+                    const glm::vec2 clientSize(mClientWidth, mClientHeight);
+                    mFrameContext.edgeScrollPointer = glm::clamp(
+                        (glm::vec2(cursor.x, cursor.y) + 0.5f) / clientSize, glm::vec2(0), glm::vec2(1));
                 }
                 if (editorVisible)
                 {
@@ -481,8 +492,8 @@ LRESULT Application::MsgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 			mInput.firstMouse = false;
 		}
 
-		mInput.mouseDeltaX = float(x - mInput.mouseX);
-		mInput.mouseDeltaY = float(y - mInput.mouseY);
+		mInput.mouseDeltaX += float(x - mInput.mouseX);
+		mInput.mouseDeltaY += float(y - mInput.mouseY);
 
 		mInput.mouseX = x;
 		mInput.mouseY = y;
@@ -491,7 +502,7 @@ LRESULT Application::MsgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	}
 	case WM_MOUSEWHEEL:
 	{
-		mInput.mouseWheelDelta =
+		mInput.mouseWheelDelta +=
 			(float)GET_WHEEL_DELTA_WPARAM(wParam) / WHEEL_DELTA;
 
 		return 0;

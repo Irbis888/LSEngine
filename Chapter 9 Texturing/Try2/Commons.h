@@ -83,6 +83,7 @@ struct FrameContext
     float physDT;
     std::optional<ViewportClick> click;
     std::optional<ViewportPointer> pointer;
+    std::optional<glm::vec2> edgeScrollPointer;
 };
 
 

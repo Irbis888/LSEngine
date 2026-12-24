@@ -54,7 +54,7 @@ public:
     void SetTerrain(TerrainSystem* terrain);
     void SetInput(const InputState& input, bool captured, bool allowEdges);
     void SetClick(std::optional<ViewportClick> click);
-    void SetPointer(std::optional<ViewportPointer> pointer);
+    void SetPointer(std::optional<ViewportPointer> pointer, std::optional<glm::vec2> edgeScrollPointer = {});
     void SetUiPublisher(std::function<void(std::string_view, std::string)> publisher);
     void SetUiProjection(std::function<std::optional<glm::vec2>(glm::vec3)> projection);
     void SetSceneLoader(std::function<bool(const std::string&, std::string&)> loader);
