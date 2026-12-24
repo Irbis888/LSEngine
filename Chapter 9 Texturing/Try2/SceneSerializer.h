@@ -9,6 +9,9 @@
 #include "ParticleSystem.h"
 #include "Terrain.h"
 #include "SceneUI.h"
+#if defined(LSENGINE_WITH_NAVIGATION)
+#include "Navigation/NavigationTypes.h"
+#endif
 #include <filesystem>
 
 class SceneSerializer
@@ -48,6 +51,12 @@ public:
         std::optional<UIImageComponent> uiImage;
         std::optional<UITextComponent> uiText;
         std::optional<UIButtonComponent> uiButton;
+#if defined(LSENGINE_WITH_NAVIGATION)
+        std::optional<Navigation::NavMeshRegionComponent> navigationRegion;
+        std::optional<Navigation::NavMeshSourceComponent> navigationSource;
+        std::optional<Navigation::NavAgentComponent> navigationAgent;
+        std::optional<Navigation::NavMeshFollowerComponent> navigationFollower;
+#endif
         std::string runtimeResourceKey;
     };
     struct SceneData { std::vector<EntityDescription> entities; };

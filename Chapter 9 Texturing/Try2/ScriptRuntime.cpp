@@ -2,6 +2,9 @@
 #include "ParticleSystem.h"
 #include "PointerPicking.h"
 #include "AssetPaths.h"
+#if defined(LSENGINE_WITH_NAVIGATION)
+#include "Navigation/NavigationScriptBindings.h"
+#endif
 // Lua is built as C++ (including exception unwinding), with matching core API linkage.
 #include <lua.h>
 #include <lauxlib.h>
@@ -135,6 +138,9 @@ struct ScriptRuntime::Impl
 	entt::entity current = entt::null;
 	InputState input{};
     ParticleSystem* particles = nullptr;
+#if defined(LSENGINE_WITH_NAVIGATION)
+    Navigation::NavigationSystem* navigation = nullptr;
+#endif
     std::optional<ViewportClick> click;
     std::optional<ViewportPointer> pointer;
     std::optional<glm::vec2> edgeScrollPointer;
@@ -927,6 +933,28 @@ struct ScriptRuntime::Impl
         lua_newtable(state);
         Function("Load", Guard<LoadScene>);
         lua_setfield(state, env, "Scene");
+#if defined(LSENGINE_WITH_NAVIGATION)
+        if (navigation && registry)
+        {
+            Navigation::ScriptBindings::Register(state, env, *navigation, *registry,
+                [](lua_State* scriptState, int index) -> entt::entity
+                {
+                    return Self(scriptState).Entity(scriptState, index);
+                },
+                [](lua_State* scriptState, int index) -> glm::vec3
+                {
+                    return Vector(scriptState, index);
+                },
+                [](lua_State* scriptState, glm::vec3 value)
+                {
+                    PushVector(scriptState, value);
+                },
+                [](lua_State* scriptState)
+                {
+                    Self(scriptState).RequireCallback();
+                });
+        }
+#endif
 		if (uiPublisher)
 		{
 			lua_newtable(state);
@@ -1100,6 +1128,14 @@ void ScriptRuntime::SetTerrain(TerrainSystem* terrain)
     mImpl->terrain = terrain;
     mImpl->hoveredEntities.clear();
 }
+
+#if defined(LSENGINE_WITH_NAVIGATION)
+void ScriptRuntime::SetNavigation(Navigation::NavigationSystem* navigation)
+{
+    mImpl->CheckThread();
+    mImpl->navigation = navigation;
+}
+#endif
 
 void ScriptRuntime::SetInput(const InputState& input, bool captured, bool allowEdges)
 {

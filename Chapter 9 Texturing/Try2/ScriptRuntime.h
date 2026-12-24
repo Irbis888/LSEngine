@@ -13,6 +13,11 @@
 class ParticleSystem;
 class TerrainSystem;
 
+namespace Navigation
+{
+    class NavigationSystem;
+}
+
 class ScriptRuntime
 {
 public:
@@ -52,6 +57,9 @@ public:
     void SetParticles(ParticleSystem* particles);
     void SetResources(ResourceManager* resources);
     void SetTerrain(TerrainSystem* terrain);
+#if defined(LSENGINE_WITH_NAVIGATION)
+    void SetNavigation(Navigation::NavigationSystem* navigation);
+#endif
     void SetInput(const InputState& input, bool captured, bool allowEdges);
     void SetClick(std::optional<ViewportClick> click);
     void SetPointer(std::optional<ViewportPointer> pointer, std::optional<glm::vec2> edgeScrollPointer = {});

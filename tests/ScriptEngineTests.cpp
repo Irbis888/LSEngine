@@ -6,6 +6,10 @@
 #include "Editor/EditorSceneIO.h"
 #include "Editor/EditorContext.h"
 #include "PointerPicking.h"
+#if defined(LSENGINE_WITH_NAVIGATION)
+#include "Navigation/NavigationGeometry.h"
+#include "Navigation/NavigationSystem.h"
+#endif
 #include <d3d12sdklayers.h>
 #include <filesystem>
 #include <fstream>
@@ -194,9 +198,33 @@ int main(int argc, char** argv)
         fs::copy(project / "Scripts", assets / "Scripts", fs::copy_options::recursive | fs::copy_options::overwrite_existing);
         fs::copy_file(project / "Scenes/LuaDemo.json", assets / "Scenes/LuaDemo.json", fs::copy_options::overwrite_existing);
         TestPointerPicking(assets);
+#if defined(LSENGINE_WITH_NAVIGATION)
+        fs::copy_file(project / "Scenes/NavigationDemo.json", assets / "Scenes/NavigationDemo.json",
+            fs::copy_options::overwrite_existing);
+#endif
         auto variedCase = AssetPaths::ToUtf8(assets / "Scripts/Rotate.lua");
         for (auto& c : variedCase) if (c >= 'A' && c <= 'Z') c = char(c + 'a' - 'A');
         Check(AssetPaths::ScriptPath(assets, variedCase).starts_with("Scripts/"), "Windows path case broke relative script paths");
+#if !defined(LSENGINE_WITH_NAVIGATION)
+        {
+            Write(assets / "Scripts/NavAbsent.lua", R"(return {OnInit=function(self)
+assert(Nav == nil)
+end})");
+            entt::registry registry;
+            ScriptRuntime runtime(assets);
+            runtime.Bind(registry);
+            const auto entity = registry.create();
+            registry.emplace<TransformComponent>(entity, glm::vec3(0), glm::vec3(0), glm::vec3(1));
+            ScriptComponent component;
+            component.path = "Scripts/NavAbsent.lua";
+            auto instance = runtime.Create(entity, component);
+            Check(!instance.failed && runtime.Call(instance, "OnInit"),
+                "Navigation-off Lua environment unexpectedly exposes Nav");
+            runtime.Release(instance);
+            runtime.Unbind();
+            std::cout << "PASS: navigation-off Lua environment has no Nav global\n";
+        }
+#endif
         {
             // A burst initializes all instances within one clock tick. Their default RNGs
             // must differ even though the Lua script and spawn position are identical.
@@ -584,6 +612,185 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
                 scripts.DestroyEntity(hot);
                 std::cout << "PASS: hot reload via JobSystem watcher, L1 reset in Play, rejected broken edit, Edit-mode refresh\n";
             }
+#if defined(LSENGINE_WITH_NAVIGATION)
+            Check(engine.LoadScene("Scenes/NavigationDemo.json", error), "Navigation demo request rejected");
+            waitScene();
+            auto& navigation = engine.GetNavigation();
+            auto& navigationRegistry = engine.GetRegistry();
+            const auto geometry = Navigation::CaptureGeometry(navigationRegistry, engine.GetResources());
+            Check(geometry.diagnostics.selectedMeshes == 9 && geometry.diagnostics.capturedMeshes == 9,
+                "Navigation demo did not capture exactly its nine opted-in meshes");
+            Check(geometry.diagnostics.unavailableMeshes == 0 && !geometry.Empty(),
+                "Navigation demo mesh data was unavailable");
+            Check(navigation.BeginBake(navigationRegistry, engine.GetSceneGeneration()),
+                "Navigation demo bake could not start");
+            navigation.CancelBake();
+            Check(navigation.BeginBake(navigationRegistry, engine.GetSceneGeneration()),
+                "Navigation bake restart after cancellation failed");
+            const auto bakeDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+            while (navigation.IsBakeActive() && std::chrono::steady_clock::now() < bakeDeadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+                timer.Tick();
+                FrameContext context{timer, input, 1.0f / 60};
+                engine.Update(context);
+            }
+            Check(!navigation.IsBakeActive() && navigation.HasNavMesh() && navigation.GetLastError().empty(),
+                "Navigation demo bake did not publish a mesh");
+            navigation.GetDebugOptions().enabled = true;
+            frame();
+            Check(navigationRegistry.view<Navigation::NavMeshSourceComponent>().size() == 10,
+                "Excluded navigation decoration was not preserved in ECS");
+
+            const auto land = Find(navigationRegistry, "LandAgent");
+            const auto water = Find(navigationRegistry, "WaterAgent");
+            Check(land != entt::null && water != entt::null, "Navigation demo agents are missing");
+            const auto& landTransform = navigationRegistry.get<TransformComponent>(land);
+            const auto& waterTransform = navigationRegistry.get<TransformComponent>(water);
+            const auto& landAgent = navigationRegistry.get<Navigation::NavAgentComponent>(land);
+            const auto& waterAgent = navigationRegistry.get<Navigation::NavAgentComponent>(water);
+            const auto landPath = navigation.FindPath(landTransform.position, glm::vec3(12, 0, -1.5f), landAgent);
+            const auto waterPath = navigation.FindPath(waterTransform.position, glm::vec3(12, 0, 1.5f), waterAgent);
+            Check(landPath.status == Navigation::PathStatus::Complete && waterPath.status == Navigation::PathStatus::Complete,
+                "Navigation demo direct queries failed");
+            Check(landPath.waypoints.size() > waterPath.waypoints.size(),
+                "Area filter did not make the land agent avoid the water passage");
+            const auto pathLength = [](const Navigation::PathResult& path)
+            {
+                float length = 0.0f;
+                for (size_t index = 1; index < path.waypoints.size(); ++index)
+                {
+                    length += glm::length(path.waypoints[index] - path.waypoints[index - 1]);
+                }
+                return length;
+            };
+            Check(pathLength(landPath) > pathLength(waterPath) * 1.5f,
+                "Water passage did not provide the shorter route");
+
+            const auto assetFile = assets / "Assets/Navigation/NavigationDemo.lsnavmesh";
+            fs::create_directories(assetFile.parent_path());
+            Check(navigation.SaveAsset(assetFile, error), ("Navigation demo asset save failed: " + error).c_str());
+            Write(assets / "Assets/Navigation/Broken.lsnavmesh", "broken navigation asset");
+            Check(!navigation.LoadAsset(assets / "Assets/Navigation/Broken.lsnavmesh", error) && navigation.HasNavMesh(),
+                "Failed navigation asset load replaced the active mesh");
+            const auto preservedPath = navigation.FindPath(landTransform.position, glm::vec3(12, 0, -1.5f), landAgent);
+            Check(preservedPath.status == Navigation::PathStatus::Complete &&
+                preservedPath.waypoints.size() == landPath.waypoints.size(),
+                "Failed navigation asset load changed path queries");
+
+            navigation.SetQueryBudget(1);
+            Check(engine.BeginPlay(error), "Navigation demo Play failed");
+            frame();
+            const auto* firstLandPath = navigation.GetPath(land);
+            const auto* firstWaterPath = navigation.GetPath(water);
+            Check(firstLandPath && firstWaterPath &&
+                ((firstLandPath->status == Navigation::PathStatus::Pending &&
+                firstWaterPath->status == Navigation::PathStatus::Complete) ||
+                (firstLandPath->status == Navigation::PathStatus::Complete &&
+                firstWaterPath->status == Navigation::PathStatus::Pending)),
+                "Navigation query budget did not limit the first frame to one request");
+            frame();
+            navigation.SetQueryBudget(64);
+            Check(engine.GetScripts().GetError(land).empty() && engine.GetScripts().GetError(water).empty(),
+                "Navigation Lua bindings failed in the demo");
+            const auto* queuedLandPath = navigation.GetPath(land);
+            const auto* queuedWaterPath = navigation.GetPath(water);
+            Check(queuedLandPath && queuedWaterPath &&
+                queuedLandPath->status == Navigation::PathStatus::Complete &&
+                queuedWaterPath->status == Navigation::PathStatus::Complete,
+                "Lua SetDestination did not produce complete entity paths");
+            const float landStartX = landTransform.position.x;
+            const float waterStartX = waterTransform.position.x;
+            for (int index = 0; index < 8; ++index)
+            {
+                frame();
+            }
+            Check(glm::distance(landTransform.position, glm::vec3(landStartX, 0.4f, -1.5f)) > 0.000001f &&
+                glm::distance(waterTransform.position, glm::vec3(waterStartX, 0.4f, 1.5f)) > 0.000001f,
+                "Navigation followers did not move after Lua requests");
+
+            navigation.Cancel(land);
+            const auto cancelledPosition = landTransform.position;
+            Check(navigation.GetPath(land) && navigation.GetPath(land)->status == Navigation::PathStatus::Cancelled,
+                "Navigation cancellation did not update the entity path");
+            for (int index = 0; index < 3; ++index)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                timer.Tick();
+                FrameContext context{timer, input, 1.0f / 60};
+                navigation.Update(navigationRegistry, context);
+            }
+            Check(landTransform.position == cancelledPosition, "Cancelled navigation follower kept moving");
+            Check(navigation.SetDestination(navigationRegistry, land, glm::vec3(12, 0, -1.5f)) != 0,
+                "Navigation request after cancellation failed");
+            navigationRegistry.emplace<RigidbodyComponent>(land);
+            const auto dynamicBodyPosition = landTransform.position;
+            timer.Tick();
+            FrameContext resumedContext{timer, input, 1.0f / 60};
+            navigation.Update(navigationRegistry, resumedContext);
+            Check(landTransform.position == dynamicBodyPosition,
+                "Navigation follower moved an entity with a dynamic rigidbody");
+            navigationRegistry.remove<RigidbodyComponent>(land);
+
+            const auto arrivalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(40);
+            while ((navigationRegistry.get<Navigation::NavAgentComponent>(land).hasDestination ||
+                navigationRegistry.get<Navigation::NavAgentComponent>(water).hasDestination) &&
+                std::chrono::steady_clock::now() < arrivalDeadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+                timer.Tick();
+                FrameContext context{timer, input, 1.0f / 60};
+                navigation.Update(navigationRegistry, context);
+            }
+            Check(!navigationRegistry.get<Navigation::NavAgentComponent>(land).hasDestination &&
+                !navigationRegistry.get<Navigation::NavAgentComponent>(water).hasDestination,
+                "Navigation demo followers did not finish their routes");
+            Check(glm::distance(landTransform.position, glm::vec3(12, 0, -1.5f)) < 0.3f &&
+                glm::distance(waterTransform.position, glm::vec3(12, 0, 1.5f)) < 0.3f,
+                "Navigation demo followers stopped away from their goals");
+            engine.EndPlay();
+
+            Check(engine.LoadScene("Scenes/NavigationDemo.json", error), "Navigation demo asset reload rejected");
+            waitScene();
+            Check(navigation.HasNavMesh() && !navigation.IsBakeActive() && navigation.GetLastError().empty(),
+                "Saved navigation asset was not loaded during scene startup");
+            auto& reloadedRegistry = engine.GetRegistry();
+            const auto reloadedLand = Find(reloadedRegistry, "LandAgent");
+            const auto reloadedWater = Find(reloadedRegistry, "WaterAgent");
+            const auto& reloadedLandTransform = reloadedRegistry.get<TransformComponent>(reloadedLand);
+            const auto& reloadedWaterTransform = reloadedRegistry.get<TransformComponent>(reloadedWater);
+            const auto reloadedLandPath = navigation.FindPath(reloadedLandTransform.position,
+                glm::vec3(12, 0, -1.5f), reloadedRegistry.get<Navigation::NavAgentComponent>(reloadedLand));
+            const auto reloadedWaterPath = navigation.FindPath(reloadedWaterTransform.position,
+                glm::vec3(12, 0, 1.5f), reloadedRegistry.get<Navigation::NavAgentComponent>(reloadedWater));
+            Check(reloadedLandPath.status == Navigation::PathStatus::Complete &&
+                reloadedWaterPath.status == Navigation::PathStatus::Complete &&
+                reloadedLandPath.waypoints.size() == landPath.waypoints.size() &&
+                reloadedWaterPath.waypoints.size() == waterPath.waypoints.size(),
+                "Loaded navigation asset changed demo paths without a rebuild");
+            Check(engine.BeginPlay(error), "Navigation demo Play after asset load failed");
+            frame();
+            Check(engine.GetScripts().GetError(reloadedLand).empty() && engine.GetScripts().GetError(reloadedWater).empty(),
+                "Navigation Lua demo failed after asset load");
+            engine.EndPlay();
+            Check(navigation.SetDestination(reloadedRegistry, reloadedLand, glm::vec3(12, 0, -1.5f)) != 0 &&
+                navigation.GetPath(reloadedLand)->status == Navigation::PathStatus::Pending,
+                "Could not queue a navigation request before scene change");
+            Check(engine.LoadScene("Scenes/LuaDemo.json", error), "Scene change with pending navigation failed");
+            waitScene();
+            Check(!navigation.HasNavMesh() && !navigation.IsBakeActive() && navigation.GetPath(reloadedLand) == nullptr,
+                "Scene change retained stale navigation results or mesh data");
+            Check(engine.LoadScene("Scenes/NavigationDemo.json", error), "Navigation demo final reload failed");
+            waitScene();
+            Check(navigation.HasNavMesh(), "Navigation asset did not reload after a non-navigation scene");
+            Check(navigation.BeginBake(engine.GetRegistry(), engine.GetSceneGeneration()),
+                "Navigation shutdown bake could not start");
+            navigation.Shutdown();
+            Check(!navigation.IsBakeActive(), "Navigation shutdown left an active bake");
+            navigation.Shutdown();
+            navigation.GetDebugOptions().enabled = false;
+            std::cout << "PASS: navigation ECS capture, bake restart/cancel/shutdown, query budget, area filters, Lua API, dynamic-body guard, follower arrival, safe asset load and scene lifecycle\n";
+#endif
             engine.Shutdown(); renderer.FlushCommandQueue();
             std::cout << "PASS: private globals/locals, optional callbacks, fixed ordering/edges, pause/re-enable, copied/batched events, cleanup, prefab spawn/overrides/mesh reuse, stale handles, syntax/missing/runtime errors, instruction hooks, scene generations, async restoration\n";
         }

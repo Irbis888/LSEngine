@@ -24,7 +24,7 @@ namespace
         return {{"hierarchy", context.showHierarchy}, {"inspector", context.showInspector},
             {"viewport", context.showViewport}, {"assets", context.showAssets},
             {"console", context.showConsole}, {"statistics", context.showStatistics},
-            {"legend", context.showLegend}, {"grid", context.showGrid},
+            {"navigation", context.showNavigation}, {"legend", context.showLegend}, {"grid", context.showGrid},
             {"lightDirections", context.showLightDirections}};
     }
 }
@@ -70,6 +70,7 @@ void EditorLayout::Configure(EditorContext& context)
         context.showAssets = panels.value("assets", true);
         context.showConsole = panels.value("console", true);
         context.showStatistics = panels.value("statistics", false);
+        context.showNavigation = panels.value("navigation", true);
         context.showLegend = panels.value("legend", false);
         context.showGrid = panels.value("grid", true);
         context.showLightDirections = panels.value("lightDirections", true);
@@ -85,6 +86,7 @@ void EditorLayout::Reset(EditorContext& context)
     context.showAssets = true;
     context.showConsole = true;
     context.showStatistics = false;
+    context.showNavigation = true;
     context.showLegend = false;
     resetRequested = true;
 }

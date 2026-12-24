@@ -10,6 +10,9 @@
 #include "AssetPaths.h"
 #include "TerrainSystem.h"
 #include "Project.h"
+#if defined(LSENGINE_WITH_NAVIGATION)
+#include "Navigation/NavigationSystem.h"
+#endif
 
 #include <filesystem>
 #include <algorithm>
@@ -78,6 +81,9 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
 	mJobs.Init(std::min<uint32_t>(15, hardwareThreads > 1 ? hardwareThreads - 1 : 1));
 	mResourceManager.InitLoading(mJobs);
 	mRenderAdapter->SetResourceManager(&mResourceManager);
+#if defined(LSENGINE_WITH_NAVIGATION)
+    mNavigation = std::make_unique<Navigation::NavigationSystem>(mJobs, mResourceManager, mAssetRoot);
+#endif
     if (!mStandalone || freeCamera)
     {
         updateSystems.push_back(std::make_unique<CameraControllerSystem>(
@@ -90,6 +96,9 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
     mScripts = scriptSystem;
     mScripts->Bind(world.registry);
     mScripts->SetResources(&mResourceManager);
+#if defined(LSENGINE_WITH_NAVIGATION)
+    mScripts->GetRuntime().SetNavigation(mNavigation.get());
+#endif
     mScripts->GetRuntime().SetSceneLoader([this](const std::string& path, std::string& error)
     {
         return LoadRuntimeScene(path, error);
@@ -103,7 +112,12 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
     mTerrain=std::make_unique<TerrainSystem>(mJobs,*mRenderAdapter,mAssetRoot);
     mScripts->GetRuntime().SetTerrain(mTerrain.get());
 	physicsSystems.push_back(std::make_unique<PhysicsSystem>(mJobs,[this](auto& reg){mTerrain->ResolveContacts(reg);}));
-	renderSystems.push_back(std::make_unique<RenderSystem>(mRenderAdapter, mResourceManager, mTerrain.get(), &mParticles));
+#if defined(LSENGINE_WITH_NAVIGATION)
+    renderSystems.push_back(std::make_unique<RenderSystem>(mRenderAdapter, mResourceManager, mTerrain.get(),
+        &mParticles, mNavigation.get()));
+#else
+    renderSystems.push_back(std::make_unique<RenderSystem>(mRenderAdapter, mResourceManager, mTerrain.get(), &mParticles));
+#endif
 
     if (!startupScene.empty())
     {
@@ -125,6 +139,12 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
     // The code-built demo uses the engine's sample models; other projects start empty.
 	else if (mProject.file.empty() || mAssetRoot == AssetPaths::EngineRoot()) { DemoScene::Build(world, mResourceManager); mScripts->SceneReady(); }
     else mScripts->SceneReady();
+#if defined(LSENGINE_WITH_NAVIGATION)
+    if (mScenePath.empty() && !IsSceneLoading())
+    {
+        mNavigation->OnSceneReady(world.registry, GetSceneGeneration());
+    }
+#endif
 }
 
 Engine::~Engine()
@@ -135,6 +155,17 @@ void Engine::Shutdown()
 {
     EndPlay(); // OnDestroy runs while the world and resources still exist.
     if (mScripts) mScripts->StopHotReload(); // Its watcher task runs on mJobs.
+#if defined(LSENGINE_WITH_NAVIGATION)
+    if (mNavigation)
+    {
+        if (mScripts)
+        {
+            mScripts->GetRuntime().SetNavigation(nullptr);
+        }
+        mNavigation->Shutdown();
+        mNavigation.reset();
+    }
+#endif
 	mResourceManager.ShutdownLoading();
     if(mTerrain)mTerrain->Shutdown();
 	mJobs.Shutdown();
@@ -179,6 +210,12 @@ void Engine::Update(const FrameContext& context)
         }
 		system->Update(world.registry, context);
 	}
+#if defined(LSENGINE_WITH_NAVIGATION)
+    if (mNavigation)
+    {
+        mNavigation->Update(world.registry, context);
+    }
+#endif
 }
 void Engine::PumpMaterialHotReload()
 {
@@ -254,6 +291,16 @@ ScriptSystem& Engine::GetScripts()
     return *mScripts;
 }
 TerrainSystem& Engine::GetTerrain() { if(!mTerrain)throw std::logic_error("Terrain is not initialized");return *mTerrain; }
+#if defined(LSENGINE_WITH_NAVIGATION)
+Navigation::NavigationSystem& Engine::GetNavigation()
+{
+    if (!mNavigation)
+    {
+        throw std::logic_error("Navigation is not initialized");
+    }
+    return *mNavigation;
+}
+#endif
 bool Engine::BeginPlay(std::string& outError)
 {
     if (!mScripts || IsSceneLoading()) { outError = "Wait for the complete scene before Play"; return false; }
@@ -261,10 +308,24 @@ bool Engine::BeginPlay(std::string& outError)
     {
         mPlayScenePath = mScenePath;
     }
-    try { mScripts->BeginPlay(); outError.clear(); return true; }
+    try
+    {
+        mScripts->BeginPlay();
+#if defined(LSENGINE_WITH_NAVIGATION)
+        if (mNavigation) mNavigation->BeginPlay();
+#endif
+        outError.clear();
+        return true;
+    }
     catch (const std::exception& error) { outError = error.what(); return false; }
 }
-void Engine::EndPlay() { if (mScripts) mScripts->EndPlay(); }
+void Engine::EndPlay()
+{
+#if defined(LSENGINE_WITH_NAVIGATION)
+    if (mNavigation) mNavigation->EndPlay();
+#endif
+    if (mScripts) mScripts->EndPlay();
+}
 bool Engine::IsPlaying() const { return mScripts && mScripts->IsPlaying(); }
 
 bool Engine::IsAnimationDemoUsingScript()
@@ -464,6 +525,9 @@ void Engine::PumpSceneLoading()
         SetAnimationDemoSimulation(false, simulationError);
         mScripts->BeforeSceneChange();
         mTerrain->Reset();
+#if defined(LSENGINE_WITH_NAVIGATION)
+        if (mNavigation) mNavigation->Reset();
+#endif
         mAnimation.ClearGraphCache();
         ++mSceneGeneration;
         world.registry.swap(mRetiredWorld->registry);
@@ -533,6 +597,9 @@ void Engine::PumpSceneLoading()
             mPendingScene.reset();
             if (mQueuedRestore.empty())
             {
+#if defined(LSENGINE_WITH_NAVIGATION)
+                if (mNavigation) mNavigation->OnSceneReady(world.registry, GetSceneGeneration());
+#endif
                 mScripts->SceneReady();
                 if (mStandalone && !IsPlaying())
                 {

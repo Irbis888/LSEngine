@@ -3,11 +3,12 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $PSScriptRoot ".build/docked-editor-$Configuration"
 New-Item -ItemType Directory -Force (Join-Path $project 'Scenes') | Out-Null
-@{
+$projectJson = @{
     formatVersion = 1
     name = 'Editor Validation'
     startupScene = 'Scenes/Viewport.json'
-} | ConvertTo-Json | Set-Content (Join-Path $project 'Editor.lsproject') -Encoding utf8NoBOM
+} | ConvertTo-Json
+[System.IO.File]::WriteAllText((Join-Path $project 'Editor.lsproject'), $projectJson, [System.Text.UTF8Encoding]::new($false))
 @'
 mtllib Submeshes.mtl
 v -1 -1 0
@@ -39,9 +40,11 @@ $entities = @(
     @{ tag = 'Terrain'; transform = @{ position = @(-20, 0, -5); scale = @(1, 1, 1) }; terrain = @{ source = 'flat'; samplesX = 129; samplesZ = 129; sizeX = 40; sizeZ = 40; heightOffset = -4; chunkCells = 32; lodCount = 3; layerCount = 1 } },
     @{ tag = 'Куб'; transform = @{ position = @(4, 0, 1); scale = @(2, 2, 2) }; mesh = @{ source = 'primitive'; primitive = 'cube'; material = @{ color = @(0.1, 0.7, 0.3) } } }
 )
-@{ version = 1; name = 'Viewport validation'; entities = $entities } | ConvertTo-Json -Depth 12 | Set-Content (Join-Path $project 'Scenes/Viewport.json') -Encoding utf8NoBOM
+$sceneJson = @{ version = 1; name = 'Viewport validation'; entities = $entities } | ConvertTo-Json -Depth 12
+[System.IO.File]::WriteAllText((Join-Path $project 'Scenes/Viewport.json'), $sceneJson, [System.Text.UTF8Encoding]::new($false))
 $executable = Join-Path $repo "Chapter 9 Texturing/Try2/x64/$Configuration/Try2.exe"
 $process = Start-Process -FilePath $executable -ArgumentList @('--project', ('"' + (Join-Path $project 'Editor.lsproject') + '"'), '--editor-smoke') -WorkingDirectory $project -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $project 'stdout.log') -RedirectStandardError (Join-Path $project 'stderr.log')
+$null = $process.Handle # Windows PowerShell 5.1 reports no ExitCode unless the handle is opened before exit.
 try {
     if (!$process.WaitForExit(150000)) { throw 'Editor validation process timed out' }
     $process.WaitForExit()

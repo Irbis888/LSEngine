@@ -87,6 +87,8 @@ public:
     // Draw a specific submesh from a mesh
     void DrawSubmesh(MeshID meshId, uint32_t submeshIndex) override;
     void DrawParticleBatch(std::span<const Vertex> vertices, MaterialID material) override;
+    void DrawDebugLines(std::span<const DebugVertex> vertices) override;
+    void DrawDebugTriangles(std::span<const DebugVertex> vertices) override;
     void DrawSubmeshWithMaterial(MeshID meshId, uint32_t submeshIndex, MaterialID material) override;
     bool PrepareTerrain(const std::shared_ptr<const TerrainResource>&) override;
     void DrawTerrain(const TerrainResource&,const TransformComponent&,const TerrainComponent&,
@@ -310,6 +312,14 @@ private:
     UINT mNextObjectCBIndex = 0;
     UINT mNextMaterialCBIndex = 0;
     UINT mNextParticleVertex = 0;
+    UINT mNextDebugVertex = 0;
+    ComPtr<ID3D12RootSignature> mDebugRootSignature;
+    ComPtr<ID3D12PipelineState> mDebugLinePipeline;
+    ComPtr<ID3D12PipelineState> mDebugTrianglePipeline;
+    ComPtr<ID3D12PipelineState> mDebugEditorLinePipeline;
+    ComPtr<ID3D12PipelineState> mDebugEditorTrianglePipeline;
+    void DrawDebugGeometry(std::span<const DebugVertex> vertices, bool lines);
+    void EnsureDebugPipelines();
 
     // Frame resource management (2 frames in flight for GPU-CPU sync)
     static const int NumFrameResources = 2;

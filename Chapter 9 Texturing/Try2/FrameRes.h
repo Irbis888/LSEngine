@@ -158,6 +158,7 @@ public:
     std::unique_ptr<UploadBuffer<ObjectConstants>> ObjectCB;
     std::unique_ptr<UploadBuffer<MaterialConstants>> MaterialCB;
     std::unique_ptr<UploadBuffer<Vertex>> ParticleVertices;
+    std::unique_ptr<UploadBuffer<DebugVertex>> DebugVertices;
 
     struct SkinPage
     {

@@ -54,6 +54,9 @@
     <Filter Include="Engine\Scripting">
       <UniqueIdentifier>{1F33025E-8386-4C5C-9A9F-175336F84217}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Engine\Navigation">
+      <UniqueIdentifier>{7A2EE196-53F1-4B4C-9D61-7AA9E9868FC0}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Scripts">
       <UniqueIdentifier>{6161047D-685E-44F5-B4BB-D2FEA3D11E63}</UniqueIdentifier>
     </Filter>
@@ -633,5 +636,29 @@
     <ClInclude Include="$(IMGUI_WORKS)\src\Editor\MeshEditor.h"><Filter>Editor</Filter></ClInclude>
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\ThumbnailManager.cpp"><Filter>Editor</Filter></ClCompile>
     <ClInclude Include="$(IMGUI_WORKS)\src\Editor\ThumbnailManager.h"><Filter>Editor</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="Navigation\NavigationTypes.cpp"><Filter>Engine\Navigation</Filter></ClCompile>
+    <ClCompile Include="Navigation\NavigationGeometry.cpp"><Filter>Engine\Navigation</Filter></ClCompile>
+    <ClCompile Include="Navigation\RecastBuilder.cpp"><Filter>Engine\Navigation</Filter></ClCompile>
+    <ClCompile Include="Navigation\NavMeshAsset.cpp"><Filter>Engine\Navigation</Filter></ClCompile>
+    <ClCompile Include="Navigation\NavigationSystem.cpp"><Filter>Engine\Navigation</Filter></ClCompile>
+    <ClCompile Include="Navigation\NavigationDebugRenderer.cpp"><Filter>Engine\Navigation</Filter></ClCompile>
+    <ClCompile Include="Navigation\NavigationScriptBindings.cpp"><Filter>Engine\Navigation</Filter></ClCompile>
+    <ClInclude Include="Navigation\NavigationTypes.h"><Filter>Engine\Navigation</Filter></ClInclude>
+    <ClInclude Include="Navigation\NavigationGeometry.h"><Filter>Engine\Navigation</Filter></ClInclude>
+    <ClInclude Include="Navigation\RecastBuilder.h"><Filter>Engine\Navigation</Filter></ClInclude>
+    <ClInclude Include="Navigation\NavMeshAsset.h"><Filter>Engine\Navigation</Filter></ClInclude>
+    <ClInclude Include="Navigation\NavigationSystem.h"><Filter>Engine\Navigation</Filter></ClInclude>
+    <ClInclude Include="Navigation\NavigationDebugRenderer.h"><Filter>Engine\Navigation</Filter></ClInclude>
+    <ClInclude Include="Navigation\NavigationScriptBindings.h"><Filter>Engine\Navigation</Filter></ClInclude>
+    <ClCompile Include="$(IMGUI_WORKS)\src\Editor\NavigationPanel.cpp"><Filter>Editor</Filter></ClCompile>
+    <ClInclude Include="$(IMGUI_WORKS)\src\Editor\NavigationPanel.h"><Filter>Editor</Filter></ClInclude>
+    <ClCompile Include="D3DDebugGeometry.cpp"><Filter>Graphics</Filter></ClCompile>
+    <Text Include="Shaders\NavigationDebug.hlsl"><Filter>Shaders</Filter></Text>
+    <None Include="Navigation\README.md"><Filter>Engine\Navigation</Filter></None>
+    <None Include="Scenes\NavigationDemo.json"><Filter>Serializer\Scenes</Filter></None>
+    <None Include="Scripts\NavigationAgent.lua"><Filter>Scripts</Filter></None>
+    <None Include="Assets\Navigation\NavigationDemo.lsnavmesh"><Filter>Engine\Navigation</Filter></None>
   </ItemGroup>
 </Project>

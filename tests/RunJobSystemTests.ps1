@@ -30,6 +30,7 @@ if ($LASTEXITCODE -ne 0) { throw 'JobSystem tests did not compile.' }
 # A bounded runner makes scheduler deadlocks fail the test instead of hanging.
 $process = Start-Process -FilePath (Join-Path $output 'JobSystemTests.exe') -WindowStyle Hidden -PassThru `
     -RedirectStandardOutput (Join-Path $output 'stdout.log') -RedirectStandardError (Join-Path $output 'stderr.log')
+$null = $process.Handle # Windows PowerShell 5.1 reports no ExitCode unless the handle is opened before exit.
 if (!$process.WaitForExit(30000)) {
     $process.Kill()
     throw 'JobSystem tests timed out.'

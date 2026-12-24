@@ -1,4 +1,8 @@
-param([ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug')
+param(
+    [ValidateSet('Debug', 'Release')]
+    [string]$Configuration = 'Debug',
+    [switch]$Navigation
+)
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $repo 'Chapter 9 Texturing/Try2'
@@ -15,7 +19,16 @@ foreach ($line in $environmentLines) {
     if ($line -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process') }
 }
 $objectPath = Join-Path $project "Try2/x64/$Configuration"
-$objects = @(Get-ChildItem -LiteralPath $objectPath -Filter '*.obj' | Where-Object Name -ne 'Try2.obj' | Select-Object -ExpandProperty FullName)
+$objects = @(Get-ChildItem -LiteralPath $objectPath -Filter '*.obj' | Where-Object Name -ne 'Try2.obj')
+if (!$Navigation)
+{
+    # MSBuild leaves excluded objects behind when an ON build is followed by an OFF build.
+    $objects = @($objects | Where-Object {
+        $_.Name -notlike 'Navigation*.obj' -and $_.Name -notlike 'NavMesh*.obj' -and
+            $_.Name -notlike 'Recast*.obj' -and $_.Name -notlike 'Detour*.obj'
+    })
+}
+$objects = @($objects | Select-Object -ExpandProperty FullName)
 if (!(Test-Path (Join-Path $objectPath 'SceneUI.obj'))) { throw 'Build Try2.sln for the selected configuration first' }
 $compilerArgs = @('/nologo', '/std:c++20', '/EHsc', '/utf-8', '/DUNICODE', '/D_UNICODE', '/DTRACY_ENABLE',
     "/I$project", "/I$(Join-Path $repo 'Common')", "/I$(Join-Path $repo 'external/tracy/public')",

@@ -213,6 +213,12 @@ struct SceneLightData
 
 
 
+struct DebugVertex
+{
+    glm::vec3 position = glm::vec3(0.0f);
+    glm::vec4 color = glm::vec4(1.0f);
+};
+
 struct ViewportPickResult
 {
     uint64_t request = 0;
@@ -283,6 +289,8 @@ public:
     virtual void SetSkinPalette(std::span<const SkinMatrix>) {}
     virtual void DrawMesh(MeshID meshId) = 0;
     virtual void DrawParticleBatch(std::span<const Vertex> vertices, MaterialID material) {}
+    virtual void DrawDebugLines(std::span<const DebugVertex> vertices) {}
+    virtual void DrawDebugTriangles(std::span<const DebugVertex> vertices) {}
     virtual void DrawMeshWithMaterial(MeshID meshId, MaterialID material)
     {
         DrawMesh(meshId);

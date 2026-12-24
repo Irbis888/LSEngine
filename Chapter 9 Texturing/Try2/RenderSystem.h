@@ -5,18 +5,32 @@
 #include "TerrainSystem.h"
 #include "ParticleSystem.h"
 #include "d3dUtils.h"
+#if defined(LSENGINE_WITH_NAVIGATION)
+#include "Navigation/NavigationSystem.h"
+#endif
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <array>
 #include <cmath>
 
+namespace Navigation
+{
+    class NavigationSystem;
+}
 
 class RenderSystem : public ISystem
 {
 public:
     RenderSystem(IRenderAdapter* adapter, ResourceManager& resources, TerrainSystem* terrain = nullptr,
-        const ParticleSystem* particles = nullptr)
+        const ParticleSystem* particles = nullptr
+#if defined(LSENGINE_WITH_NAVIGATION)
+        , Navigation::NavigationSystem* navigation = nullptr
+#endif
+    )
         : mAdapter(adapter), mTerrain(terrain), mResources(resources), mParticles(particles)
+#if defined(LSENGINE_WITH_NAVIGATION)
+        , mNavigation(navigation)
+#endif
     {
     }
     void Update(entt::registry& reg, const FrameContext& context) override
@@ -100,12 +114,22 @@ public:
         mAdapter->SetLights(lights);
 		mAdapter->UpdCB();
         SubmitMeshes(reg, eyePosition, viewDirection, cameraBasis);
+#if defined(LSENGINE_WITH_NAVIGATION)
+        if (mNavigation)
+        {
+            GpuRegion navigationRegion(*mAdapter, "Navigation debug");
+            mNavigation->DrawDebug(reg, *mAdapter);
+        }
+#endif
     }
 private:
     IRenderAdapter* mAdapter;
     TerrainSystem* mTerrain;
     ResourceManager& mResources;
     const ParticleSystem* mParticles;
+#if defined(LSENGINE_WITH_NAVIGATION)
+    Navigation::NavigationSystem* mNavigation = nullptr;
+#endif
 
     struct Submission
     {

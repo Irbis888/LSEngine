@@ -15,6 +15,10 @@
 class PhysicsSystem;
 class ScriptSystem;
 class TerrainSystem;
+namespace Navigation
+{
+    class NavigationSystem;
+}
 
 class Engine
 {
@@ -41,6 +45,9 @@ private:
 	JobSystem mJobs; // Must outlive ResourceManager's submitted work.
 	ResourceManager mResourceManager;
     std::unique_ptr<TerrainSystem> mTerrain;
+#if defined(LSENGINE_WITH_NAVIGATION)
+    std::unique_ptr<Navigation::NavigationSystem> mNavigation;
+#endif
     AnimationSystem mAnimation{mResourceManager, mJobs};
     ParticleSystem mParticles{mResourceManager};
     AnimationDemoController mAnimationDemo;
@@ -95,6 +102,9 @@ public:
         return mJobs;
     }
     TerrainSystem& GetTerrain();
+#if defined(LSENGINE_WITH_NAVIGATION)
+    Navigation::NavigationSystem& GetNavigation();
+#endif
     bool BeginPlay(std::string& outError);
     void EndPlay();
     bool IsPlaying() const;
