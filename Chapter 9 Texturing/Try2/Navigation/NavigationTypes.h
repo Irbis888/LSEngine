@@ -97,6 +97,7 @@ namespace Navigation
         float turnSpeed = 10.0f;
         float turnTolerance = 0.08f;
         float facingYawOffset = 0.0f;
+        bool avoidAgents = false;
     };
 
     enum class PathStatus

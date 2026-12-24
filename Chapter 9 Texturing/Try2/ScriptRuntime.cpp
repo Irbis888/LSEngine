@@ -807,6 +807,7 @@ struct ScriptRuntime::Impl
         Function("TriggerAnimation", Guard<TriggerAnimation>);
         Function("PlayAnimationClip", Guard<PlayAnimationClip>);
         Function("GetAnimationTime", Guard<AnimationTime>);
+        Function("GetAnimationState", Guard<AnimationState>);
         Function("GetGroundBelow", Guard<GroundBelow>);
 		lua_pop(state, 1);
 	}
@@ -829,6 +830,16 @@ struct ScriptRuntime::Impl
         const auto& animation = runtime.ComponentOf<AnimationComponent>(runtime.Entity(state));
         lua_pushnumber(state, animation.time);
         lua_pushboolean(state, animation.playback == AnimationPlayback::Finished);
+        return 2;
+    }
+
+    static int AnimationState(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        const auto& animation = runtime.ComponentOf<AnimationComponent>(runtime.Entity(state));
+        const auto current = animation.CurrentState();
+        lua_pushlstring(state, current.empty() ? "" : current.data(), current.size());
+        lua_pushboolean(state, animation.graph.finished);
         return 2;
     }
 

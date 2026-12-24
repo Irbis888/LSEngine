@@ -906,7 +906,7 @@ namespace
             { "speed", follower.speed }, { "acceleration", follower.acceleration },
             { "stoppingDistance", follower.stoppingDistance }, { "waypointTolerance", follower.waypointTolerance },
             { "turnSpeed", follower.turnSpeed }, { "turnTolerance", follower.turnTolerance },
-            { "facingYawOffset", follower.facingYawOffset }
+            { "facingYawOffset", follower.facingYawOffset }, { "avoidAgents", follower.avoidAgents }
         };
     }
 
@@ -922,6 +922,7 @@ namespace
         follower.turnSpeed = value.value("turnSpeed", follower.turnSpeed);
         follower.turnTolerance = value.value("turnTolerance", follower.turnTolerance);
         follower.facingYawOffset = value.value("facingYawOffset", follower.facingYawOffset);
+        follower.avoidAgents = value.value("avoidAgents", follower.avoidAgents);
         std::string error;
         if (!Navigation::Validate(follower, error))
         {

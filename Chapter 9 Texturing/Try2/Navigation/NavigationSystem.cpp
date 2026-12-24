@@ -671,6 +671,87 @@ namespace Navigation
             }
         }
 
+        std::optional<glm::vec3> MoveAroundAgents(entt::registry& registry, entt::entity entity,
+            const NavAgentComponent& agent, const NavMeshFollowerComponent& follower,
+            glm::vec3 position, glm::vec3 step) const
+        {
+            const glm::vec3 start = EngineToRecast(position - glm::vec3(0, follower.groundOffset, 0));
+            const glm::vec3 extents(0.25f, (std::min)(agent.searchExtents.y, 1.0f), 0.25f);
+            const auto filter = MakeFilter(agent);
+            dtPolyRef startPolygon = 0;
+            glm::vec3 projectedStart;
+            const dtStatus status = query->findNearestPoly(&start.x, &extents.x, &filter, &startPolygon, &projectedStart.x);
+            if (dtStatusFailed(status) || !startPolygon)
+            {
+                return std::nullopt;
+            }
+
+            const auto agents = registry.view<TransformComponent, NavAgentComponent, NavMeshFollowerComponent>();
+            constexpr float angles[] = { 0.0f, 0.52f, -0.52f, 1.05f, -1.05f, 1.57f, -1.57f };
+            const glm::vec2 origin(position.x, position.z);
+            for (const float angle : angles)
+            {
+                const float cosine = std::cos(angle);
+                const float sine = std::sin(angle);
+                const glm::vec2 movement(step.x * cosine - step.z * sine, step.x * sine + step.z * cosine);
+                const float movementSquared = glm::dot(movement, movement);
+                if (movementSquared < 1.0e-10f)
+                {
+                    return std::nullopt;
+                }
+
+                const glm::vec3 target = EngineToRecast(glm::vec3(position.x + movement.x,
+                    position.y - follower.groundOffset + step.y, position.z + movement.y));
+                glm::vec3 moved;
+                dtPolyRef visited[16];
+                int count = 0;
+                const dtStatus moveStatus = query->moveAlongSurface(startPolygon, &projectedStart.x, &target.x,
+                    &filter, &moved.x, visited, &count, 16);
+                if (dtStatusFailed(moveStatus) || dtStatusDetail(moveStatus, DT_BUFFER_TOO_SMALL) || count == 0 ||
+                    std::abs(moved.x - target.x) > 0.001f || std::abs(moved.z - target.z) > 0.001f ||
+                    dtStatusFailed(query->getPolyHeight(visited[count - 1], &moved.x, &moved.y)))
+                {
+                    continue;
+                }
+
+                const float floorHeight = position.y - follower.groundOffset;
+                const float lowest = (std::min)(floorHeight, moved.y);
+                const float highest = (std::max)(floorHeight, moved.y) + agent.height;
+                bool blocked = false;
+                for (const auto other : agents)
+                {
+                    const auto& otherFollower = agents.get<NavMeshFollowerComponent>(other);
+                    if (other == entity || !otherFollower.avoidAgents)
+                    {
+                        continue;
+                    }
+                    const auto& otherAgent = agents.get<NavAgentComponent>(other);
+                    const auto& otherPosition = agents.get<TransformComponent>(other).position;
+                    const float otherFloor = otherPosition.y - otherFollower.groundOffset;
+                    if (highest <= otherFloor || lowest >= otherFloor + otherAgent.height)
+                    {
+                        continue;
+                    }
+                    const glm::vec2 offset = glm::vec2(otherPosition.x, otherPosition.z) - origin;
+                    const float forward = glm::dot(offset, movement);
+                    const float fraction = std::clamp(forward / movementSquared, 0.0f, 1.0f);
+                    const glm::vec2 gap = offset - movement * fraction;
+                    const float separation = agent.radius + otherAgent.radius;
+                    // When spawned overlapping, allow a step that increases the separation.
+                    if (forward > 0.0f && glm::dot(gap, gap) < separation * separation)
+                    {
+                        blocked = true;
+                        break;
+                    }
+                }
+                if (!blocked)
+                {
+                    return RecastToEngine(moved) + glm::vec3(0, follower.groundOffset, 0);
+                }
+            }
+            return std::nullopt;
+        }
+
         void UpdateFollowers(entt::registry& registry, float deltaTime)
         {
             if (!playing || deltaTime <= 0.0f || !std::isfinite(deltaTime))
@@ -710,12 +791,16 @@ namespace Navigation
                 }
                 auto& transform = registry.get<TransformComponent>(entity);
                 state->second.speed = std::min(follower.speed, state->second.speed + follower.acceleration * deltaTime);
-                float remainingTravel = state->second.speed * deltaTime;
+                float remainingTravel = state->second.speed * (follower.avoidAgents ? (std::min)(deltaTime, 0.05f) : deltaTime);
                 while (state->second.waypoint < points.size() && remainingTravel > 0.0f)
                 {
                     const size_t waypoint = state->second.waypoint;
                     const glm::vec3 target = points[waypoint] + glm::vec3(0.0f, follower.groundOffset, 0.0f);
-                    const glm::vec3 offset = target - transform.position;
+                    glm::vec3 offset = target - transform.position;
+                    if (follower.avoidAgents)
+                    {
+                        offset.y = 0.0f;
+                    }
                     const float distance = glm::length(offset);
                     const bool finalPoint = waypoint + 1 == points.size();
                     const float tolerance = finalPoint
@@ -731,7 +816,19 @@ namespace Navigation
                         ++state->second.waypoint;
                         continue;
                     }
-                    const glm::vec3 direction = offset / distance;
+                    glm::vec3 direction = offset / distance;
+                    const float movement = std::min(distance, remainingTravel);
+                    std::optional<glm::vec3> steeredPosition;
+                    if (follower.avoidAgents)
+                    {
+                        steeredPosition = MoveAroundAgents(registry, entity, agent, follower,
+                            transform.position, direction * movement);
+                        if (!steeredPosition)
+                        {
+                            break;
+                        }
+                        direction = *steeredPosition - transform.position;
+                    }
                     if (std::abs(direction.x) + std::abs(direction.z) > 0.0001f)
                     {
                         const float desiredYaw = std::atan2(direction.x, direction.z) + follower.facingYawOffset;
@@ -747,15 +844,21 @@ namespace Navigation
                             transform.rotation.y = WrapAngle(transform.rotation.y);
                         }
                     }
-                    const float movement = std::min(distance, remainingTravel);
-                    transform.position += direction * movement;
-                    const auto surface = FindNearestPoint(transform.position, agent);
-                    if (surface)
+                    if (steeredPosition)
                     {
-                        transform.position.y = surface->y + follower.groundOffset;
+                        transform.position = *steeredPosition;
+                    }
+                    else
+                    {
+                        transform.position += direction * movement;
+                        const auto surface = FindNearestPoint(transform.position, agent);
+                        if (surface)
+                        {
+                            transform.position.y = surface->y + follower.groundOffset;
+                        }
                     }
                     remainingTravel -= movement;
-                    if (movement >= distance)
+                    if (movement >= distance && !steeredPosition)
                     {
                         if (finalPoint)
                         {
