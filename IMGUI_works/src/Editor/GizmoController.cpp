@@ -5,6 +5,7 @@
 #include <imgui.h>
 #include <ImGuizmo.h>
 #include <Commons.h>
+#include <SceneUI.h>
 
 #include <glm/gtc/type_ptr.hpp>
 #include <glm/gtc/matrix_transform.hpp>
@@ -65,6 +66,10 @@ void Editor_RenderGizmo()
 
     if (!ctx.registry->all_of<TransformComponent>(ctx.selected))
         return;
+    if (ctx.registry->all_of<RectTransformComponent>(ctx.selected))
+    {
+        return;
+    }
 
     if (!Editor_CanEditComponents() || !ctx.viewport.visible)
         return;

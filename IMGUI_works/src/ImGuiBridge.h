@@ -24,6 +24,7 @@ namespace ImGuiBridge
     void BeginFrame(const FrameContext& context);
     void RenderEditorUI(const FrameContext& context);
     void RenderOverlay(D3DRenderAdapter* adapter);
+    void DrawSceneUI(float left, float top, float width, float height);
 
     bool IsLicensed();
     bool IsVisible();

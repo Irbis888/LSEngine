@@ -14,6 +14,7 @@
 #include <D3DRenderAdapter.h>
 #include <Engine.h>
 #include <World.h>
+#include <SceneUI.h>
 
 #include <vector>
 
@@ -30,6 +31,9 @@ namespace
     bool g_RuntimeMode = false;
     bool g_Visible = false;
     bool g_Initialized = false;
+    bool g_FrameActive = false;
+    ImGuiContext* g_Context = nullptr;
+    SceneUI::Renderer g_SceneUI;
 
     struct SrvAllocator
     {
@@ -100,16 +104,20 @@ namespace
 
     void EnsureInitialized()
     {
-        if (g_Initialized || !g_Licensed || !g_Adapter || !g_Hwnd)
+        if (g_Initialized || !g_Adapter || !g_Hwnd)
             return;
 
         IMGUI_CHECKVERSION();
-        ImGui::CreateContext();
+        g_Context = ImGui::CreateContext();
+        ImGui::SetCurrentContext(g_Context);
         ImGuiIO& io = ImGui::GetIO();
-        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+        if (g_Licensed)
+        {
+            io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+        }
         io.ConfigDpiScaleFonts = true;
         io.IniFilename = nullptr;
-        const auto fontPath = std::filesystem::current_path() / "../../IMGUI_works/Assets/Fonts/Roboto-Medium.ttf";
+        const auto fontPath = AssetPaths::EngineRoot() / "../../IMGUI_works/Assets/Fonts/Roboto-Medium.ttf";
         if (!io.Fonts->AddFontFromFileTTF(AssetPaths::ToUtf8(fontPath).c_str(), 16.0f))
         {
             throw std::runtime_error("Bundled editor font is missing");
@@ -139,7 +147,10 @@ namespace
         initInfo.SrvDescriptorFreeFn = OnSrvFree;
         ImGui_ImplDX12_Init(&initInfo);
 
-        BindEditorFromEngine();
+        if (g_Licensed)
+        {
+            BindEditorFromEngine();
+        }
         g_Initialized = true;
     }
 }
@@ -169,7 +180,7 @@ void ImGuiBridge::SetEngine(Engine* engine)
         g_Visible = true;
         EnsureInitialized();
     }
-    if (g_Initialized)
+    if (g_Initialized && g_Licensed)
         BindEditorFromEngine();
 }
 
@@ -187,10 +198,16 @@ void ImGuiBridge::OnApplicationShutdown()
     if (!g_Initialized)
         return;
 
-    EditorLayout::Save(*Editor_GetContext());
+    ImGui::SetCurrentContext(g_Context);
+    if (g_Licensed)
+    {
+        EditorLayout::Save(*Editor_GetContext());
+    }
     ImGui_ImplDX12_Shutdown();
     ImGui_ImplWin32_Shutdown();
-    ImGui::DestroyContext();
+    ImGui::DestroyContext(g_Context);
+    g_Context = nullptr;
+    g_SceneUI = SceneUI::Renderer{};
     g_Initialized = false;
     g_Visible = false;
 }
@@ -206,6 +223,7 @@ bool ImGuiBridge::WndProcHandler(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
 {
     if (!g_Licensed || !g_Initialized)
         return false;
+    ImGui::SetCurrentContext(g_Context);
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wParam, lParam))
         return true;
     return false;
@@ -243,12 +261,19 @@ bool ImGuiBridge::WantsCaptureInput()
 
 void ImGuiBridge::BeginFrame(const FrameContext& context)
 {
-    if (!g_Licensed || !g_Visible)
+    g_FrameActive = false;
+    const bool sceneUI = g_Engine && !g_Engine->GetRegistry().view<RectTransformComponent>().empty();
+    if (!IsVisible() && !sceneUI)
         return;
 
     EnsureInitialized();
     if (!g_Initialized)
         return;
+    ImGui::SetCurrentContext(g_Context);
+    if (sceneUI)
+    {
+        g_SceneUI.PrepareFonts(*g_Engine);
+    }
 
     static ImGuiStyle baseStyle = ImGui::GetStyle();
     static float previousDpiScale = 0;
@@ -263,8 +288,12 @@ void ImGuiBridge::BeginFrame(const FrameContext& context)
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+    g_FrameActive = true;
 
-    Editor_BeginFrame(context);
+    if (IsVisible())
+    {
+        Editor_BeginFrame(context);
+    }
 }
 
 void ImGuiBridge::RenderEditorUI(const FrameContext& context)
@@ -277,21 +306,40 @@ void ImGuiBridge::RenderEditorUI(const FrameContext& context)
 
 void ImGuiBridge::RenderOverlay(D3DRenderAdapter* adapter)
 {
-    if (!IsVisible() || !adapter)
+    if (!g_FrameActive || !adapter)
         return;
 
-    const auto& context = *Editor_GetContext();
-    adapter->DrawMaterialPreview(context.materialPreviewMesh, context.materialPreviewRotation);
-    adapter->DrawMeshPreview(context.meshPreview);
-    Editor_RenderThumbnails(*Editor_GetContext(), *adapter);
+    if (IsVisible())
+    {
+        const auto& context = *Editor_GetContext();
+        adapter->DrawMaterialPreview(context.materialPreviewMesh, context.materialPreviewRotation);
+        adapter->DrawMeshPreview(context.meshPreview);
+        Editor_RenderThumbnails(*Editor_GetContext(), *adapter);
+    }
+    else if (g_Engine)
+    {
+        const auto size = ImGui::GetIO().DisplaySize;
+        g_SceneUI.Draw(*g_Engine, *ImGui::GetBackgroundDrawList(), {0, 0}, {size.x, size.y});
+    }
     ImGui::Render();
+    g_FrameActive = false;
     ImDrawData* drawData = ImGui::GetDrawData();
     if (!drawData || drawData->TotalVtxCount == 0)
         return;
 
     const Dx12ImGuiBindings bindings = adapter->GetImGuiBindings();
-    GpuRegion editorInterface(*adapter, "Editor UI (ImGui)");
+    ID3D12DescriptorHeap* heaps[] = {bindings.SrvHeap};
+    bindings.CommandList->SetDescriptorHeaps(1, heaps);
+    GpuRegion editorInterface(*adapter, IsVisible() ? "Editor UI (ImGui)" : "Scene UI");
     ImGui_ImplDX12_RenderDrawData(drawData, bindings.CommandList);
+}
+
+void ImGuiBridge::DrawSceneUI(float left, float top, float width, float height)
+{
+    if (g_FrameActive && g_Engine)
+    {
+        g_SceneUI.Draw(*g_Engine, *ImGui::GetWindowDrawList(), {left, top}, {width, height});
+    }
 }
 
 bool ImGuiBridge::IsCameraRotationAllowed()

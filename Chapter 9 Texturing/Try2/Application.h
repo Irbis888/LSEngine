@@ -4,6 +4,7 @@
 #include <d3dUtils.h>
 #include <D3DRenderAdapter.h>
 #include "Engine.h"
+#include "SceneUI.h"
 
 enum class RenderAPI
 {
@@ -44,6 +45,9 @@ protected:
     virtual void OnResize();
     virtual void AfterEditorUI() {}
     virtual void AfterOverlay() {}
+    bool RouteSceneUI(HWND window, UINT message, LPARAM coordinates);
+    SceneUI::Pointer mSceneUIPointer;
+    bool mSceneUIConsumed = false;
     virtual void Update(const FrameContext& context) = 0;
     virtual void PhysicsUpdate(const FrameContext& context) = 0;
     virtual void Draw(const FrameContext& context) = 0;

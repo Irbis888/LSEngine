@@ -283,6 +283,12 @@
     <ClInclude Include="GameUI.h">
       <Filter>Engine</Filter>
     </ClInclude>
+    <ClCompile Include="SceneUI.cpp">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClInclude Include="SceneUI.h">
+      <Filter>Engine</Filter>
+    </ClInclude>
     <ClCompile Include="CameraControllerSystem.cpp">
       <Filter>Engine</Filter>
     </ClCompile>

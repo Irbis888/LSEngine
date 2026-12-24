@@ -12,6 +12,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <unordered_set>
 
 namespace
 {
@@ -135,6 +136,10 @@ struct ScriptRuntime::Impl
     ParticleSystem* particles = nullptr;
     std::optional<ViewportClick> click;
 	std::function<void(std::string_view, std::string)> uiPublisher;
+    std::function<std::optional<glm::vec2>(glm::vec3)> uiProjection;
+    std::function<bool(const std::string&, std::string&)> sceneLoader;
+    bool destroying = false;
+    std::unordered_map<entt::entity, std::unordered_set<entt::entity>> uiSubscribers;
 	uint32_t instructionLimit = 200000;
 	lua_Integer randomSeed = 0;
 	lua_Unsigned nextEnvironmentSeed = 0;
@@ -371,6 +376,186 @@ struct ScriptRuntime::Impl
 			(Edge == 1 ? self.input.keysPressed[code] : self.input.keysReleased[code]);
 		lua_pushboolean(s, !self.captured && value); return 1;
 	}
+    static int FindUI(lua_State* state)
+    {
+        auto& self = Self(state);
+        self.RequireCallback();
+        const auto name = String(state, 1);
+        for (const auto entity : self.registry->view<RectTransformComponent, TagComponent>())
+        {
+            const auto& rect = self.registry->get<RectTransformComponent>(entity);
+            if (rect.id == name || self.registry->get<TagComponent>(entity).tag == name)
+            {
+                self.PushEntity(self.Ref(entity));
+                return 1;
+            }
+        }
+        lua_pushnil(state);
+        return 1;
+    }
+
+    static int SetUIText(lua_State* state)
+    {
+        auto& self = Self(state);
+        self.ComponentOf<UITextComponent>(self.Entity(state)).text = String(state, 2);
+        return 0;
+    }
+
+    static UIVisual& Visual(lua_State* state, int stateIndex)
+    {
+        auto& self = Self(state);
+        const auto entity = self.Entity(state);
+        if (auto* button = self.registry->try_get<UIButtonComponent>(entity))
+        {
+            const auto name = lua_gettop(state) >= stateIndex ? String(state, stateIndex, 16) : "Normal";
+            constexpr std::array names{"Normal", "Hover", "Pressed", "Disabled"};
+            for (size_t index = 0; index < names.size(); ++index)
+            {
+                if (name == names[index])
+                {
+                    return button->states[index];
+                }
+            }
+            throw std::runtime_error("Unknown button state");
+        }
+        return self.ComponentOf<UIImageComponent>(entity).visual;
+    }
+
+    static int SetUITexture(lua_State* state)
+    {
+        const auto texture = String(state, 2);
+        auto& self = Self(state);
+        if (!texture.empty() && !texture.starts_with("uid:") &&
+            !AssetPaths::IsInside(self.root, AssetPaths::FromUtf8(texture)))
+        {
+            throw std::runtime_error("UI textures must belong to the current project");
+        }
+        Visual(state, 3).texture = texture;
+        return 0;
+    }
+
+    static glm::vec4& UIColor(lua_State* state, int stateIndex)
+    {
+        auto& self = Self(state);
+        const auto entity = self.Entity(state);
+        if (lua_gettop(state) >= stateIndex && String(state, stateIndex, 16) == "Text")
+        {
+            return self.ComponentOf<UITextComponent>(entity).color;
+        }
+        if (self.registry->any_of<UIImageComponent, UIButtonComponent>(entity))
+        {
+            return Visual(state, stateIndex).color;
+        }
+        return self.ComponentOf<UITextComponent>(entity).color;
+    }
+
+    static int SetUIColor(lua_State* state)
+    {
+        const glm::vec4 color(Float(state, 2), Float(state, 3), Float(state, 4), Float(state, 5));
+        UIColor(state, 6) = glm::clamp(color, glm::vec4(0), glm::vec4(1));
+        return 0;
+    }
+
+    static int SetUIOpacity(lua_State* state)
+    {
+        UIColor(state, 3).a = glm::clamp(Float(state, 2), 0.0f, 1.0f);
+        return 0;
+    }
+
+    static int SetUIVisible(lua_State* state)
+    {
+        auto& self = Self(state);
+        self.ComponentOf<RectTransformComponent>(self.Entity(state)).visible = lua_toboolean(state, 2) != 0;
+        return 0;
+    }
+
+    static int SetUIInteractable(lua_State* state)
+    {
+        auto& self = Self(state);
+        self.ComponentOf<UIButtonComponent>(self.Entity(state)).interactable = lua_toboolean(state, 2) != 0;
+        return 0;
+    }
+
+    template<bool Size> static int SetUIRect(lua_State* state)
+    {
+        auto& self = Self(state);
+        auto& rect = self.ComponentOf<RectTransformComponent>(self.Entity(state));
+        const glm::vec2 value(Float(state, 2), Float(state, 3));
+        if constexpr (Size)
+        {
+            rect.size = value;
+        }
+        else
+        {
+            rect.position = value;
+        }
+        return 0;
+    }
+
+    static int SubscribeUI(lua_State* state)
+    {
+        auto& self = Self(state);
+        const auto entity = self.Entity(state);
+        self.ComponentOf<UIButtonComponent>(entity);
+        self.uiSubscribers[entity].insert(self.current);
+        return 0;
+    }
+
+    static int UnsubscribeUI(lua_State* state)
+    {
+        auto& self = Self(state);
+        const auto entity = self.Entity(state);
+        if (const auto found = self.uiSubscribers.find(entity); found != self.uiSubscribers.end())
+        {
+            found->second.erase(self.current);
+        }
+        return 0;
+    }
+
+    static int LoadScene(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        const auto path = String(state, 1);
+        std::string error;
+        bool accepted = false;
+        if (runtime.destroying)
+        {
+            error = "Scene.Load is not available during OnDestroy";
+        }
+        else if (runtime.sceneLoader)
+        {
+            accepted = runtime.sceneLoader(path, error);
+        }
+        else
+        {
+            error = "Scene loading is not available";
+        }
+        lua_pushboolean(state, accepted);
+        if (accepted)
+        {
+            return 1;
+        }
+        lua_pushlstring(state, error.data(), error.size());
+        return 2;
+    }
+
+    static int WorldToScreen(lua_State* state)
+    {
+        auto& self = Self(state);
+        self.RequireCallback();
+        if (self.uiProjection)
+        {
+            if (const auto projected = self.uiProjection(Vector(state, 1)))
+            {
+                lua_pushnumber(state, projected->x);
+                lua_pushnumber(state, projected->y);
+                return 2;
+            }
+        }
+        return 0;
+    }
+
     static int ClickRay(lua_State* state)
     {
         auto& self = Self(state);
@@ -622,6 +807,23 @@ struct ScriptRuntime::Impl
         Function("Stop", Guard<ControlParticle<false>>);
         Function("GetStatistics", Guard<ParticleStatistics>);
         lua_setfield(state, env, "VuoksaSystem");
+        lua_newtable(state);
+        Function("FindByName", Guard<FindUI>);
+        Function("SetText", Guard<SetUIText>);
+        Function("SetTexture", Guard<SetUITexture>);
+        Function("SetColor", Guard<SetUIColor>);
+        Function("SetOpacity", Guard<SetUIOpacity>);
+        Function("SetVisible", Guard<SetUIVisible>);
+        Function("SetInteractable", Guard<SetUIInteractable>);
+        Function("SetPosition", Guard<SetUIRect<false>>);
+        Function("SetSize", Guard<SetUIRect<true>>);
+        Function("Subscribe", Guard<SubscribeUI>);
+        Function("Unsubscribe", Guard<UnsubscribeUI>);
+        Function("WorldToScreen", Guard<WorldToScreen>);
+        lua_setfield(state, env, "UI");
+        lua_newtable(state);
+        Function("Load", Guard<LoadScene>);
+        lua_setfield(state, env, "Scene");
 		if (uiPublisher)
 		{
 			lua_newtable(state);
@@ -738,6 +940,40 @@ void ScriptRuntime::SetUiPublisher(std::function<void(std::string_view, std::str
 	mImpl->uiPublisher = std::move(publisher);
 }
 
+void ScriptRuntime::SetUiProjection(std::function<std::optional<glm::vec2>(glm::vec3)> projection)
+{
+    mImpl->CheckThread();
+    mImpl->uiProjection = std::move(projection);
+}
+
+void ScriptRuntime::SetSceneLoader(std::function<bool(const std::string&, std::string&)> loader)
+{
+    mImpl->CheckThread();
+    mImpl->sceneLoader = std::move(loader);
+}
+
+void ScriptRuntime::QueueUiClick(entt::entity button)
+{
+    auto& impl = *mImpl;
+    impl.CheckThread();
+    if (!impl.registry || !impl.registry->valid(button))
+    {
+        return;
+    }
+    std::unordered_set<entt::entity> targets{button};
+    if (const auto found = impl.uiSubscribers.find(button); found != impl.uiSubscribers.end())
+    {
+        targets.insert(found->second.begin(), found->second.end());
+    }
+    for (const auto target : targets)
+    {
+        if (impl.registry->valid(target) && impl.registry->all_of<ScriptComponent>(target) && impl.events.size() < 4096)
+        {
+            impl.events.push_back({impl.Ref(target), impl.Ref(button), "OnClick", {}});
+        }
+    }
+}
+
 void ScriptRuntime::SetParticles(ParticleSystem* particles)
 {
     mImpl->CheckThread();
@@ -825,9 +1061,18 @@ bool ScriptRuntime::Call(Instance& instance, const char* callback, float dt, con
 		bool edges;
 		Context(Impl& impl, entt::entity entity, const char* method) : impl(impl), edges(impl.allowEdges)
 		{
-			impl.callback = true; impl.current = entity; impl.allowEdges = edges && std::string_view(method) == "OnUpdate";
+			impl.callback = true;
+            impl.current = entity;
+            impl.allowEdges = edges && std::string_view(method) == "OnUpdate";
+            impl.destroying = std::string_view(method) == "OnDestroy";
 		}
-		~Context() { impl.callback = false; impl.current = entt::null; impl.allowEdges = edges; }
+        ~Context()
+        {
+            impl.callback = false;
+            impl.current = entt::null;
+            impl.allowEdges = edges;
+            impl.destroying = false;
+        }
 	} context(impl, instance.entity, callback);
 	const auto error = impl.ProtectedCall(arguments, 0);
 	if (error.empty()) return true;
@@ -839,12 +1084,17 @@ bool ScriptRuntime::Call(Instance& instance, const char* callback, float dt, con
 void ScriptRuntime::Release(Instance& instance)
 {
 	mImpl->CheckThread();
+    for (auto& [button, subscribers] : mImpl->uiSubscribers)
+    {
+        subscribers.erase(instance.entity);
+    }
 	if (instance.reference != LUA_NOREF) luaL_unref(mImpl->state, LUA_REGISTRYINDEX, instance.reference);
 	instance.reference = LUA_NOREF;
 }
 void ScriptRuntime::ClearCommands()
 {
 	mImpl->CheckThread(); mImpl->events.clear(); mImpl->destructions.clear(); mImpl->spawns.clear();
+    mImpl->uiSubscribers.clear();
 }
 std::deque<ScriptRuntime::Event> ScriptRuntime::TakeEvents()
 {
