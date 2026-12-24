@@ -5,6 +5,7 @@
 #include "ResourceManager.h"
 #include "JobSystem.h"
 #include "AnimationSystem.h"
+#include "ParticleSystem.h"
 #include "AnimationDemoController.h"
 #include "Project.h"
 #include <chrono>
@@ -41,6 +42,7 @@ private:
 	ResourceManager mResourceManager;
     std::unique_ptr<TerrainSystem> mTerrain;
     AnimationSystem mAnimation{mResourceManager, mJobs};
+    ParticleSystem mParticles{mResourceManager};
     AnimationDemoController mAnimationDemo;
     bool mAnimationDemoOwnsScriptSession = false;
 public:
@@ -96,6 +98,7 @@ public:
     bool BeginPlay(std::string& outError);
     void EndPlay();
     bool IsPlaying() const;
+    ParticleSystem& GetParticles() { return mParticles; }
     AnimationSystem& GetAnimation()
     {
         return mAnimation;

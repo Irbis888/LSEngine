@@ -24,6 +24,7 @@
 #include "PhysicsCommons.h"
 
 struct SkinMatrix;
+struct Vertex;
 
 using MeshID = uint32_t;
 using MaterialID = uint32_t;
@@ -263,6 +264,7 @@ public:
 
     virtual void SetSkinPalette(std::span<const SkinMatrix>) {}
     virtual void DrawMesh(MeshID meshId) = 0;
+    virtual void DrawParticleBatch(std::span<const Vertex> vertices, MaterialID material) {}
     virtual void DrawMeshWithMaterial(MeshID meshId, MaterialID material)
     {
         DrawMesh(meshId);

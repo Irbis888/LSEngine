@@ -90,9 +90,10 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
     mScripts->Bind(world.registry);
     mScripts->SetResources(&mResourceManager);
     mScripts->SetJobs(&mJobs);
+    mScripts->GetRuntime().SetParticles(&mParticles);
     mTerrain=std::make_unique<TerrainSystem>(mJobs,*mRenderAdapter,mAssetRoot);
 	physicsSystems.push_back(std::make_unique<PhysicsSystem>(mJobs,[this](auto& reg){mTerrain->ResolveContacts(reg);}));
-	renderSystems.push_back(std::make_unique<RenderSystem>(mRenderAdapter, mResourceManager, mTerrain.get()));
+	renderSystems.push_back(std::make_unique<RenderSystem>(mRenderAdapter, mResourceManager, mTerrain.get(), &mParticles));
 
     if (!startupScene.empty())
     {
@@ -307,6 +308,10 @@ bool Engine::RestorePlaySnapshot(const std::string& path, std::string& outError)
 void Engine::Draw(const FrameContext& context)
 {
     mAnimation.Update(world.registry, context.timer.DeltaTime(), IsPlaying() || mAnimationDemo.simulate);
+    if (!IsSceneLoading())
+    {
+        mParticles.Update(world.registry, context.timer.DeltaTime());
+    }
 	for (auto& system : renderSystems)
 	{
 		system->Update(world.registry, context);
@@ -421,6 +426,7 @@ void Engine::PumpSceneLoading()
         mScripts->BeforeSceneChange();
         mTerrain->Reset();
         mAnimation.ClearGraphCache();
+        mParticles.Reset();
         ++mSceneGeneration;
         world.registry.swap(mRetiredWorld->registry);
         mScripts->Bind(world.registry);

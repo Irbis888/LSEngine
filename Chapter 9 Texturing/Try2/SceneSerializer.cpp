@@ -378,6 +378,7 @@ namespace
             };
             parameters.uvScale = readUV("uvScale", glm::vec2(1));
             parameters.uvOffset = readUV("uvOffset", glm::vec2(0));
+            parameters.shaderParameters = readUV("shaderParameters", glm::vec2(0));
             material.ormTexture = StringToWide(description.value("orm", ""));
             material.emissiveTexture = StringToWide(description.value("emissive", ""));
         }
@@ -462,6 +463,10 @@ namespace
                 {"uvScale", {parameters.uvScale.x, parameters.uvScale.y}},
                 {"uvOffset", {parameters.uvOffset.x, parameters.uvOffset.y}}
             };
+            if (parameters.shaderParameters != glm::vec2(0.0f))
+            {
+                description["shaderParameters"] = {parameters.shaderParameters.x, parameters.shaderParameters.y};
+            }
             if (parameters.metallic)
             {
                 description["metallic"] = *parameters.metallic;
@@ -885,6 +890,16 @@ namespace
             entity.animation = AnimationFromJson(value.at("animation"));
         }
         if (value.contains("script")) entity.script = ScriptFromJson(value.at("script"));
+        if (value.contains("particleEmitter"))
+        {
+            const auto& data = value.at("particleEmitter");
+            auto& emitter = entity.particleEmitter.emplace();
+            emitter.effect = data.value("effect", "");
+            emitter.enabled = data.value("enabled", true);
+            emitter.autoplay = data.value("autoplay", true);
+            emitter.offset = JsonToVec3(data.value("offset", json::array()));
+            emitter.scale = data.value("scale", 1.0f);
+        }
         if (value.contains("terrain"))
         {
             entity.terrain=Terrain::FromJson(value.at("terrain"));
@@ -975,6 +990,13 @@ namespace
         if (const auto* animation = registry.try_get<AnimationComponent>(entity))
         {
             serializedEntity["animation"] = AnimationToJson(animation->settings);
+        }
+        if (const auto* emitter = registry.try_get<ParticleEmitterComponent>(entity))
+        {
+            serializedEntity["particleEmitter"] = {
+                {"effect", ProjectPath(root, emitter->effect)}, {"enabled", emitter->enabled},
+                {"autoplay", emitter->autoplay}, {"offset", Vec3ToJson(emitter->offset)}, {"scale", emitter->scale}
+            };
         }
         if (const auto* script = registry.try_get<ScriptComponent>(entity))
         {
@@ -1160,6 +1182,10 @@ void SceneSerializer::Instantiate(entt::registry& registry, entt::entity entity,
         registry.emplace<AnimationComponent>(entity).settings = *description.animation;
     }
     if (description.script) registry.emplace<ScriptComponent>(entity, *description.script);
+    if (description.particleEmitter)
+    {
+        registry.emplace<ParticleEmitterComponent>(entity, *description.particleEmitter);
+    }
     if (description.terrain) registry.emplace<TerrainComponent>(entity, *description.terrain);
 }
 
@@ -1436,7 +1462,7 @@ namespace
             }
             const auto type = document.at("type").get<std::string>();
             if (type != "StaticMesh" && type != "Material" && type != "Texture" &&
-                type != AnimationStateMachine::ResourceType)
+                type != AnimationStateMachine::ResourceType && type != ParticleEffect::ResourceType)
             {
                 throw std::runtime_error("unsupported resource type " + type);
             }
@@ -1640,6 +1666,162 @@ void ResourceManager::RefreshAssetIndex()
     mProjectAssets.Scan(mSearch->root);
 }
 
+
+std::shared_ptr<const ParticleEffect> ResourceManager::LoadParticleEffect(const std::string& reference)
+{
+    std::string label = reference;
+    try
+    {
+        const auto file = ResolveProjectAsset(reference, ParticleEffect::ResourceType);
+        if (const auto found = mParticleEffects.find(file); found != mParticleEffects.end())
+        {
+            return found->second;
+        }
+        const auto document = ReadResource(file);
+        const auto& data = document.at("data");
+        auto effect = std::make_shared<ParticleEffect>();
+        effect->name = data.value("name", file.stem().string());
+        label = effect->name;
+        const auto& emitters = data.at("emitters");
+        if (!emitters.is_array() || emitters.empty() || emitters.size() > 16)
+        {
+            throw std::invalid_argument("expected 1 to 16 emitters");
+        }
+        std::vector<std::pair<std::wstring, bool>> textures;
+        for (const auto& source : emitters)
+        {
+            const auto checked = [](const json& value, float minimum, float maximum, const char* field)
+            {
+                const auto number = value.get<float>();
+                if (!std::isfinite(number) || number < minimum || number > maximum)
+                {
+                    throw std::invalid_argument(std::string(field) + " is out of range");
+                }
+                return number;
+            };
+            const auto vector = [&](const char* field, glm::vec3 fallback, float minimum)
+            {
+                if (!source.contains(field))
+                {
+                    return fallback;
+                }
+                const auto& value = source.at(field);
+                if (!value.is_array() || value.size() != 3)
+                {
+                    throw std::invalid_argument(std::string(field) + " must have three numbers");
+                }
+                return glm::vec3(checked(value[0], minimum, 1000, field),
+                    checked(value[1], minimum, 1000, field), checked(value[2], minimum, 1000, field));
+            };
+            const auto color = [&](const char* field, glm::vec4 fallback)
+            {
+                if (!source.contains(field))
+                {
+                    return fallback;
+                }
+                const auto& value = source.at(field);
+                if (!value.is_array() || value.size() != 4)
+                {
+                    throw std::invalid_argument(std::string(field) + " must be RGBA");
+                }
+                return glm::vec4(checked(value[0], 0, 1, field), checked(value[1], 0, 1, field),
+                    checked(value[2], 0, 1, field), checked(value[3], 0, 1, field));
+            };
+            const auto pair = [&](const char* field, glm::vec2 fallback, float minimum, float maximum)
+            {
+                if (!source.contains(field))
+                {
+                    return fallback;
+                }
+                const auto& value = source.at(field);
+                if (!value.is_array() || value.size() != 2)
+                {
+                    throw std::invalid_argument(std::string(field) + " must have two numbers");
+                }
+                return glm::vec2(checked(value[0], minimum, maximum, field), checked(value[1], minimum, maximum, field));
+            };
+            const auto integer = [](const json& value, int minimum, int maximum, const char* field)
+            {
+                if (!value.is_number_integer() || value < minimum || value > maximum)
+                {
+                    throw std::invalid_argument(std::string(field) + " is out of range");
+                }
+                return value.get<uint32_t>();
+            };
+            auto& emitter = effect->emitters.emplace_back();
+            const auto blend = source.value("blend", "alpha");
+            const auto space = source.value("space", "world");
+            if ((blend != "alpha" && blend != "additive") || (space != "local" && space != "world"))
+            {
+                throw std::invalid_argument("expected alpha/additive blend and local/world space");
+            }
+            emitter.local = space == "local";
+            emitter.offset = vector("offset", {}, -1000);
+            emitter.positionSpread = vector("positionSpread", {}, 0);
+            emitter.velocity = vector("velocity", {}, -1000);
+            emitter.velocitySpread = vector("velocitySpread", {}, 0);
+            emitter.acceleration = vector("acceleration", {}, -1000);
+            emitter.startColor = color("startColor", emitter.startColor);
+            emitter.endColor = color("endColor", emitter.endColor);
+            emitter.lifetime = pair("lifetime", emitter.lifetime, 0.01f, 60.0f);
+            emitter.size = pair("size", emitter.size, 0.0f, 100.0f);
+            emitter.rate = checked(source.value("rate", json(0)), 0, 4096, "rate");
+            emitter.duration = checked(source.value("duration", json(0)), 0, 600, "duration");
+            emitter.limit = integer(source.value("limit", json(128)), 1, 512, "limit");
+            emitter.burst = integer(source.value("burst", json(0)), 0, 512, "burst");
+            if (source.contains("atlas"))
+            {
+                const auto& grid = source.at("atlas");
+                if (!grid.is_array() || grid.size() != 2)
+                {
+                    throw std::invalid_argument("atlas must contain columns and rows");
+                }
+                emitter.atlas = {integer(grid[0], 1, 32, "atlas columns"), integer(grid[1], 1, 32, "atlas rows")};
+            }
+            if (emitter.lifetime.x > emitter.lifetime.y || (emitter.rate == 0.0f && emitter.burst == 0))
+            {
+                throw std::invalid_argument("invalid lifetime range or empty emission");
+            }
+            const auto texture = source.at("texture").get<std::string>();
+            const auto path = texture.starts_with("uid:") || ProjectAssets::IsResource(AssetPaths::FromUtf8(texture))
+                ? ResolveTextureAsset(texture) : ResolveAssetPath(texture);
+            if (!std::filesystem::is_regular_file(path))
+            {
+                throw std::invalid_argument("texture is missing: " + texture);
+            }
+            textures.emplace_back(path.wstring(), blend == "additive");
+        }
+        for (size_t index = 0; index < textures.size(); ++index)
+        {
+            const auto& [texture, additive] = textures[index];
+            const std::wstring key = texture + (additive ? L"|additive" : L"|alpha");
+            auto found = mParticleMaterials.find(key);
+            if (found == mParticleMaterials.end())
+            {
+                MaterialDesc material;
+                material.name = "VuoksaSystem";
+                material.albedoTexture = texture;
+                auto& base = material.surface.emplace();
+                base.program.file = L"Shaders/Particle.hlsl";
+                base.renderState = MaterialRenderState::AlphaBlend();
+                if (additive)
+                {
+                    base.renderState.destinationColor = BlendFactor::One;
+                }
+                base.twoSided = true;
+                found = mParticleMaterials.emplace(key, CreateTexturedMaterial(material)).first;
+            }
+            effect->emitters[index].material = found->second;
+        }
+        mParticleEffects.emplace(file, effect);
+        return effect;
+    }
+    catch (const std::exception& error)
+    {
+        throw std::runtime_error("VuoksaSystem " + label + ": " + error.what());
+    }
+}
+
 AnimationStateMachine ResourceManager::LoadAnimationGraphAsset(const std::string& reference) const
 {
     const auto file = ResolveProjectAsset(reference, AnimationStateMachine::ResourceType);
@@ -1719,7 +1901,8 @@ MeshID ResourceManager::LoadStaticMesh(const std::string& reference)
     }
     const auto nodes = data.value("nodes", std::vector<std::string>{});
     const std::string variant = document.at("uid").get<std::string>() + data.value("nodes", json::array()).dump();
-    const MeshID mesh = LoadMesh(source, true, data.value("bakeNodes", true), variant, nodes);
+    const auto importedSurfaceShader = StringToWide(data.value("importedSurfaceShader", ""));
+    const MeshID mesh = LoadMesh(source, true, data.value("bakeNodes", true), variant, nodes, importedSurfaceShader);
     for (uint32_t index = 0; index < materials.size(); ++index)
     {
         SetSubmeshMaterial(mesh, index, materials[index]);

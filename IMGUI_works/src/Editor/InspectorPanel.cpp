@@ -350,6 +350,89 @@ namespace
         }
     }
 
+    void DrawVuoksaEmitter(EditorContext& context, entt::entity entity)
+    {
+        auto& registry = *context.registry;
+        auto* component = registry.try_get<ParticleEmitterComponent>(entity);
+        if (!component || !context.engine || !context.resources ||
+            !ImGui::CollapsingHeader("VuoksaSystem · Particle Emitter", ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            return;
+        }
+
+        auto& particles = context.engine->GetParticles();
+        ImGui::PushID("VuoksaSystem");
+        const auto& assets = context.resources->GetAssetIndex().Entries();
+        std::string effectName = component->effect.empty() ? "(none)" : component->effect;
+        for (const auto& asset : assets)
+        {
+            if (asset.type == ParticleEffect::ResourceType && component->effect == "uid:" + asset.uid)
+            {
+                effectName = asset.name;
+                break;
+            }
+        }
+        const bool effectCombo = ImGui::BeginCombo("Effect", effectName.c_str());
+        if (effectCombo)
+        {
+            if (ImGui::Selectable("(none)", component->effect.empty()))
+            {
+                component->effect.clear();
+            }
+            for (const auto& asset : assets)
+            {
+                if (asset.type == ParticleEffect::ResourceType)
+                {
+                    const std::string reference = "uid:" + asset.uid;
+                    const std::string label = asset.name + "##" + asset.uid;
+                    if (ImGui::Selectable(label.c_str(), component->effect == reference))
+                    {
+                        component->effect = reference;
+                    }
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (ImGui::BeginDragDropTarget())
+        {
+            if (const auto* payload = ImGui::AcceptDragDropPayload("LS_PARTICLE_EFFECT"))
+            {
+                component->effect = static_cast<const char*>(payload->Data);
+            }
+            ImGui::EndDragDropTarget();
+        }
+        ImGui::Checkbox("Enabled", &component->enabled);
+        ImGui::SameLine();
+        ImGui::Checkbox("Autoplay", &component->autoplay);
+        ImGui::DragFloat3("Local offset", &component->offset.x, 0.02f);
+        ImGui::DragFloat("Effect scale", &component->scale, 0.02f, 0.01f, 100.0f);
+        if (!component->error.empty())
+        {
+            ImGui::TextWrapped("%s", component->error.c_str());
+        }
+        ImGui::BeginDisabled(!component->enabled || component->effect.empty());
+        if (ImGui::Button("Play"))
+        {
+            particles.PlayComponent(registry, entity, false);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Stop"))
+        {
+            particles.StopComponent(*component);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Restart"))
+        {
+            particles.PlayComponent(registry, entity, true);
+        }
+        ImGui::EndDisabled();
+        if (ImGui::Button("Remove Particle Emitter"))
+        {
+            registry.remove<ParticleEmitterComponent>(entity);
+        }
+        ImGui::PopID();
+    }
+
     void DrawAddComponent(EditorContext& context, entt::entity entity)
     {
         if (ImGui::Button("Add Component"))
@@ -376,6 +459,7 @@ namespace
             OfferComponent<TerrainComponent>(registry, entity, filter, "Terrain");
             OfferComponent<AnimationComponent>(registry, entity, filter, "Animation");
             OfferComponent<ScriptComponent>(registry, entity, filter, "Lua Script");
+            OfferComponent<ParticleEmitterComponent>(registry, entity, filter, "VuoksaSystem Particle Emitter");
             ImGui::EndPopup();
         }
     }
@@ -401,6 +485,7 @@ static void DrawInspectorPanel(EditorContext& ctx)
 
     const auto entity = ctx.selected;
     DrawAddComponent(ctx, entity);
+    DrawVuoksaEmitter(ctx, entity);
 
     if (ctx.registry->all_of<TagComponent>(entity))
     {

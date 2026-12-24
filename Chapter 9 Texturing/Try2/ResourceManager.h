@@ -10,6 +10,7 @@
 #include <filesystem>
 
 class JobSystem;
+struct ParticleEffect;
 enum class ResourceState { Loading, CpuReady, Ready, Failed };
 
 
@@ -69,6 +70,7 @@ struct Mesh
         MaterialID material;
         MaterialID importedMaterial = 0;
         std::string name;
+        glm::vec3 center{0.0f};
     };
 
     std::vector<Submesh> submeshes;
@@ -113,6 +115,7 @@ struct MaterialParameters
     float emissiveLightRange = 5.0f;
     glm::vec2 uvScale{1.0f};
     glm::vec2 uvOffset{0.0f};
+    glm::vec2 shaderParameters{0.0f};
 };
 
 struct MaterialBase
@@ -249,7 +252,8 @@ public:
     void FinishTextureUpload(TextureID id, const std::string& error = {});
 
     MeshID LoadMesh(const std::string& path, bool shared = false, bool bakeNodes = false,
-        const std::string& variant = {}, const std::vector<std::string>& nodes = {});
+        const std::string& variant = {}, const std::vector<std::string>& nodes = {},
+        const std::wstring& importedSurfaceShader = {});
     MeshID LoadStaticMesh(const std::string& reference);
     MeshID LoadBuiltinMesh(const std::string& primitive, uint32_t slices, uint32_t stacks);
     std::string ReadMeshSource(const std::string& reference) const;
@@ -280,6 +284,7 @@ public:
     void SetMaterialRenderState(MaterialID id, const MaterialRenderState& state);
     // Instances load their parent chain first; a cycle or a broken parent throws with the file chain.
     MaterialID LoadMaterialAsset(const std::string& path);
+    std::shared_ptr<const ParticleEffect> LoadParticleEffect(const std::string& reference);
     AnimationStateMachine LoadAnimationGraphAsset(const std::string& reference) const;
     std::string SaveAnimationGraphAsset(const std::string& reference, const AnimationStateMachine& graph);
     // Validates the parent chain before writing; the cached material and all its instances update.
@@ -341,6 +346,8 @@ private:
     std::unordered_map<MeshID, MaterialID> mMeshMaterialOverrides;
     std::unordered_map<MeshID, std::unordered_map<uint32_t, MaterialID>> mSubmeshMaterialOverrides;
     mutable ProjectAssets mProjectAssets;
+    std::unordered_map<std::filesystem::path, std::shared_ptr<const ParticleEffect>> mParticleEffects;
+    std::unordered_map<std::wstring, MaterialID> mParticleMaterials;
     std::unordered_map<std::string, MeshID> mMeshAssets;
     std::unordered_map<MeshID, Mesh> mMeshes;
     struct BuiltMaterial

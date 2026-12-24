@@ -3,6 +3,8 @@
 #include "ResourceManager.h"
 #include "World.h"
 #include "TerrainSystem.h"
+#include "ParticleSystem.h"
+#include "d3dUtils.h"
 #include <glm/gtc/matrix_transform.hpp>
 #include <algorithm>
 #include <array>
@@ -12,8 +14,9 @@
 class RenderSystem : public ISystem
 {
 public:
-    RenderSystem(IRenderAdapter* adapter, ResourceManager& resources, TerrainSystem* terrain = nullptr)
-        : mAdapter(adapter), mTerrain(terrain), mResources(resources)
+    RenderSystem(IRenderAdapter* adapter, ResourceManager& resources, TerrainSystem* terrain = nullptr,
+        const ParticleSystem* particles = nullptr)
+        : mAdapter(adapter), mTerrain(terrain), mResources(resources), mParticles(particles)
     {
     }
     void Update(entt::registry& reg, const FrameContext& context) override
@@ -21,6 +24,7 @@ public:
         mAdapter->SetTimeData(context.timer.TotalTime(), context.timer.DeltaTime());
         glm::vec3 eyePosition(0);
         glm::vec3 viewDirection(0, 0, 1);
+        glm::mat4 cameraBasis(1.0f);
         for (auto entity : reg.view<TransformComponent, CameraComponent>())
         {
             const auto& transform = reg.get<TransformComponent>(entity);
@@ -30,6 +34,10 @@ public:
                 std::cos(transform.rotation.x) * std::sin(transform.rotation.y),
                 -std::sin(transform.rotation.x),
                 std::cos(transform.rotation.x) * std::cos(transform.rotation.y));
+            const glm::mat4 identity(1.0f);
+            cameraBasis = glm::rotate(identity, transform.rotation.y, glm::vec3(0, 1, 0)) *
+                glm::rotate(identity, transform.rotation.x, glm::vec3(1, 0, 0)) *
+                glm::rotate(identity, transform.rotation.z, glm::vec3(0, 0, 1));
             mAdapter->SetCamera(reg.get<CameraComponent>(entity), transform);
             break;
         }
@@ -91,12 +99,13 @@ public:
         CollectEmissiveLights(reg, eyePosition, lights);
         mAdapter->SetLights(lights);
 		mAdapter->UpdCB();
-        SubmitMeshes(reg, eyePosition, viewDirection);
+        SubmitMeshes(reg, eyePosition, viewDirection, cameraBasis);
     }
 private:
     IRenderAdapter* mAdapter;
     TerrainSystem* mTerrain;
     ResourceManager& mResources;
+    const ParticleSystem* mParticles;
 
     struct Submission
     {
@@ -111,8 +120,11 @@ private:
         bool blended;
     };
     std::vector<Submission> mSubmissions;
+    std::vector<std::pair<float, const ParticleSprite*>> mSortedSprites;
+    std::vector<Vertex> mParticleVertices;
 
-    void SubmitMeshes(entt::registry& registry, const glm::vec3& eyePosition, const glm::vec3& viewDirection)
+    void SubmitMeshes(entt::registry& registry, const glm::vec3& eyePosition, const glm::vec3& viewDirection,
+        const glm::mat4& cameraBasis)
     {
         CollectSubmissions(registry, eyePosition, viewDirection);
         ZoneScopedN("Render submit (bind material + draw)");
@@ -130,10 +142,77 @@ private:
             GpuRegion terrainRegion(*mAdapter, "Terrain");
             mTerrain->Draw(registry);
         }
-        if (firstBlended != mSubmissions.end())
+        GpuRegion transparentRegion(*mAdapter, "Transparent (back to front)");
+        SubmitTransparent(firstBlended, eyePosition, viewDirection, cameraBasis);
+    }
+
+    void SubmitTransparent(std::vector<Submission>::const_iterator mesh,
+        glm::vec3 eyePosition, glm::vec3 direction, const glm::mat4& basis)
+    {
+        mSortedSprites.clear();
+        if (mParticles)
         {
-            GpuRegion transparentRegion(*mAdapter, "Transparent (back to front)");
-            DrawSubmissions(firstBlended, mSubmissions.end());
+            for (const auto& sprite : mParticles->Sprites())
+            {
+                const float depth = glm::dot(sprite.position - eyePosition, direction);
+                if (depth + sprite.size > 0.0f)
+                {
+                    mSortedSprites.emplace_back(depth, &sprite);
+                }
+            }
+        }
+        std::stable_sort(mSortedSprites.begin(), mSortedSprites.end(), [](const auto& left, const auto& right)
+        {
+            return left.first > right.first;
+        });
+
+        const glm::vec3 right(basis[0]);
+        const glm::vec3 up(basis[1]);
+        auto sprite = mSortedSprites.cbegin();
+        while (mesh != mSubmissions.cend() || sprite != mSortedSprites.cend())
+        {
+            const auto drawMesh = [&]()
+            {
+                return mesh != mSubmissions.cend() && (sprite == mSortedSprites.cend() ||
+                    mesh->layer < 0 || (mesh->layer == 0 && mesh->depth >= sprite->first));
+            };
+            if (drawMesh())
+            {
+                const auto first = mesh++;
+                while (drawMesh())
+                {
+                    ++mesh;
+                }
+                DrawSubmissions(first, mesh);
+                continue;
+            }
+
+            const auto material = sprite->second->material;
+            mParticleVertices.clear();
+            do
+            {
+                AppendParticle(*sprite->second, right, up);
+                ++sprite;
+            }
+            while (sprite != mSortedSprites.cend() && sprite->second->material == material && !drawMesh());
+            mAdapter->DrawParticleBatch(mParticleVertices, material);
+        }
+    }
+
+    void AppendParticle(const ParticleSprite& sprite, glm::vec3 right, glm::vec3 up)
+    {
+        constexpr std::array<glm::vec2, 6> corners{{
+            {0, 1}, {0, 0}, {1, 0}, {0, 1}, {1, 0}, {1, 1}
+        }};
+        for (const auto corner : corners)
+        {
+            const glm::vec3 offset = (right * (corner.x - 0.5f) + up * (0.5f - corner.y)) * sprite.size;
+            // The dedicated particle shader reads vertex color from the unused tangent and skin-weight slots.
+            const glm::vec2 inset = sprite.uvSize / 128.0f;
+            Vertex vertex(sprite.position + offset, glm::vec3(0), glm::vec3(sprite.color),
+                sprite.uvOrigin + inset + corner * (sprite.uvSize - 2.0f * inset));
+            vertex.JointWeights.w = sprite.color.a;
+            mParticleVertices.push_back(vertex);
         }
     }
 
@@ -173,7 +252,7 @@ private:
             }
             const auto* overrideMaterial = registry.try_get<MaterialComponent>(entity);
             const auto* order = registry.try_get<RenderOrderComponent>(entity);
-            const float depth = glm::dot(transform.position - eyePosition, viewDirection);
+            const glm::mat4 worldMatrix = d3dUtils::TransformComponentToGlmWorldMatrix(transform);
             for (uint32_t index = 0; index < mesh.submeshes.size(); ++index)
             {
                 const MaterialID materialID = overrideMaterial && overrideMaterial->material
@@ -181,6 +260,10 @@ private:
                         ? meshComponent.inlineMaterial : mesh.submeshes[index].material);
                 const auto& material = mResources.GetMaterial(materialID);
                 const bool blended = material.base && material.base->renderState.blendEnabled;
+                const glm::vec3 center = blended
+                    ? glm::vec3(worldMatrix * glm::vec4(mesh.submeshes[index].center, 1.0f))
+                    : transform.position;
+                const float depth = glm::dot(center - eyePosition, viewDirection);
                 mSubmissions.push_back({entity, &transform, meshID, index, materialID, palette,
                     std::isfinite(depth) ? depth : 0.0f, order ? order->layer : 0, blended});
             }

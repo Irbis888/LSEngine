@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include "d3dUtils.h"
 #include "Animation.h"
+#include "ResourceManager.h"
 #include <unordered_map>
 
 using Microsoft::WRL::ComPtr;
@@ -58,7 +59,7 @@ struct MaterialConstants
     float aoStrength;
     float alphaCutoff;
     uint32_t textureFlags;
-    DirectX::XMFLOAT2 padding;
+    DirectX::XMFLOAT2 shaderParameters;
 };
 
 static_assert(sizeof(MaterialConstants) == 80);
@@ -156,6 +157,7 @@ public:
     std::unique_ptr<UploadBuffer<PassConstants>> PassCB;
     std::unique_ptr<UploadBuffer<ObjectConstants>> ObjectCB;
     std::unique_ptr<UploadBuffer<MaterialConstants>> MaterialCB;
+    std::unique_ptr<UploadBuffer<Vertex>> ParticleVertices;
 
     struct SkinPage
     {

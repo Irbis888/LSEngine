@@ -6,6 +6,7 @@
 #include "ResourceManager.h"
 #include "World.h"
 #include "ScriptComponent.h"
+#include "ParticleSystem.h"
 #include "Terrain.h"
 #include <filesystem>
 
@@ -38,6 +39,7 @@ public:
         std::optional<RigidbodyComponent> rigidbody;
         std::optional<ColliderComponent> collider;
         std::optional<ScriptComponent> script;
+        std::optional<ParticleEmitterComponent> particleEmitter;
         std::optional<AnimationSettings> animation;
         std::optional<TerrainComponent> terrain;
     };

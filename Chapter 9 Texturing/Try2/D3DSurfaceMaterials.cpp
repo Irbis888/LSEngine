@@ -322,6 +322,10 @@ ComPtr<ID3D12PipelineState> D3DRenderAdapter::BuildSurfacePipeline(const Surface
     colorBlend.DestBlendAlpha = ToBlendFactor(state.destinationAlpha, true);
     colorBlend.BlendOpAlpha = ToBlendOperation(state.alphaOperation);
     // RT1 is R32_UINT: its default disabled blending must remain independent of RT0.
+    if (editor && key.program.file == L"Shaders/Particle.hlsl")
+    {
+        description.BlendState.RenderTarget[1].RenderTargetWriteMask = 0;
+    }
     description.DepthStencilState.DepthEnable = state.depthTest || state.depthWrite;
     description.DepthStencilState.DepthWriteMask = state.depthWrite ? D3D12_DEPTH_WRITE_MASK_ALL : D3D12_DEPTH_WRITE_MASK_ZERO;
     description.DepthStencilState.DepthFunc = state.depthTest ? ToDepthComparison(state.depthCompare) : D3D12_COMPARISON_FUNC_ALWAYS;

@@ -1,5 +1,6 @@
 #pragma once
 #include "Commons.h"
+#include <glm/gtc/type_ptr.hpp>
 
 #include <windows.h>
 #include <wrl.h>
@@ -84,6 +85,13 @@ public:
         DirectX::XMFLOAT4X4 result;
         DirectX::XMStoreFloat4x4(&result, world);
         return result;
+    }
+
+    static glm::mat4 TransformComponentToGlmWorldMatrix(const TransformComponent& transform)
+    {
+        const auto matrix = TransformComponentToWorldMatrix(transform);
+        // DirectXMath uses row vectors. Treat its rows as GLM columns.
+        return glm::make_mat4(&matrix.m[0][0]);
     }
 
     // Compute inverse of a 4x4 matrix (for InvWorld)

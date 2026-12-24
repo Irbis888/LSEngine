@@ -73,7 +73,8 @@ namespace
         std::unordered_map<std::wstring, ImageData> embeddedTextures;
     };
 
-    DecodedModel DecodeModel(const std::string& path, const ResourceManager::AssetSearch& search, bool bakeNodes, const std::vector<std::string>& selectedNodes)
+    DecodedModel DecodeModel(const std::string& path, const ResourceManager::AssetSearch& search, bool bakeNodes, const std::vector<std::string>& selectedNodes,
+        const std::wstring& importedSurfaceShader)
     {
         ZoneScopedN("Model CPU read and decode");
         Assimp::Importer importer;
@@ -222,6 +223,11 @@ namespace
                 mat.albedoTexture = resolveMaterialTexture(texPath);
             }
 
+            if (mat.surface && !importedSurfaceShader.empty())
+            {
+                mat.surface->program.file = importedSurfaceShader;
+            }
+
             // --- NORMAL ---
             if (aiMat->GetTexture(aiTextureType_NORMALS, 0, &texPath) == AI_SUCCESS ||
                 aiMat->GetTexture(aiTextureType_HEIGHT, 0, &texPath) == AI_SUCCESS ||
@@ -314,6 +320,17 @@ namespace
             }
 
             submesh.indexCount = localIndexCount;
+            if (mesh.vertices.size() > baseVertex)
+            {
+                glm::vec3 minimum = mesh.vertices[baseVertex].Position;
+                glm::vec3 maximum = minimum;
+                for (size_t index = baseVertex; index < mesh.vertices.size(); ++index)
+                {
+                    minimum = glm::min(minimum, mesh.vertices[index].Position);
+                    maximum = glm::max(maximum, mesh.vertices[index].Position);
+                }
+                submesh.center = (minimum + maximum) * 0.5f;
+            }
 
             if (submesh.indexCount != 0)
             {
@@ -385,6 +402,7 @@ struct ResourceManager::LoadingState
         std::shared_ptr<const AssetSearch> search; // Model material textures.
         bool bakeNodes = false;
         std::vector<std::string> nodes;
+        std::wstring importedSurfaceShader;
     };
     struct Result
     {
@@ -437,7 +455,11 @@ struct ResourceManager::LoadingState
             try
             {
                 if (result.request.texture) result.image = ImageIO::Load(result.request.texturePath);
-                else result.model = DecodeModel(result.request.modelPath, *result.request.search, result.request.bakeNodes, result.request.nodes);
+                else
+                {
+                    result.model = DecodeModel(result.request.modelPath, *result.request.search,
+                        result.request.bakeNodes, result.request.nodes, result.request.importedSurfaceShader);
+                }
             }
             catch (const std::exception& error)
             {
@@ -833,12 +855,14 @@ std::wstring ResourceManager::ResolveTexture(const std::wstring& filename) const
     return ResolveTexturePath(filename, *mSearch);
 }
 
-MeshID ResourceManager::LoadMesh(const std::string& path, bool shared, bool bakeNodes, const std::string& variant, const std::vector<std::string>& nodes)
+MeshID ResourceManager::LoadMesh(const std::string& path, bool shared, bool bakeNodes, const std::string& variant,
+    const std::vector<std::string>& nodes, const std::wstring& importedSurfaceShader)
 {
     const std::string resolved = AssetPaths::ToUtf8(ResolveAssetPath(path));
     std::error_code stampError;
     const auto timestamp = std::filesystem::last_write_time(AssetPaths::FromUtf8(resolved), stampError);
     const std::string key = resolved + (bakeNodes ? "|baked|" : "|legacy|") + variant +
+        "|" + AssetPaths::ToUtf8(std::filesystem::path(importedSurfaceShader)) +
         "|" + std::to_string(stampError ? 0 : timestamp.time_since_epoch().count());
     if (shared)
     {
@@ -862,10 +886,10 @@ MeshID ResourceManager::LoadMesh(const std::string& path, bool shared, bool bake
         Mesh mesh;
         mesh.state = ResourceState::Loading;
         const MeshID id = CreateMesh(std::move(mesh));
-        mLoading->Enqueue({ false, id, resolved, {}, mSearch, bakeNodes, nodes });
+        mLoading->Enqueue({ false, id, resolved, {}, mSearch, bakeNodes, nodes, importedSurfaceShader });
         return publish(id);
     }
-    auto decoded = DecodeModel(resolved, *mSearch, bakeNodes, nodes);
+    auto decoded = DecodeModel(resolved, *mSearch, bakeNodes, nodes, importedSurfaceShader);
     for (auto& [name, image] : decoded.embeddedTextures)
     {
         PublishEmbeddedTexture(name, std::move(image));

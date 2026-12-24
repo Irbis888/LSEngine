@@ -1,4 +1,5 @@
 #include "ScriptRuntime.h"
+#include "ParticleSystem.h"
 #include "AssetPaths.h"
 // Lua is built as C++ (including exception unwinding), with matching core API linkage.
 #include <lua.h>
@@ -131,6 +132,7 @@ struct ScriptRuntime::Impl
 	bool callback = false, allowEdges = false, captured = false;
 	entt::entity current = entt::null;
 	InputState input{};
+    ParticleSystem* particles = nullptr;
     std::optional<ViewportClick> click;
 	std::function<void(std::string_view, std::string)> uiPublisher;
 	uint32_t instructionLimit = 200000;
@@ -472,8 +474,99 @@ struct ScriptRuntime::Impl
 		Function("Destroy", Guard<Destroy>); Function("SendEvent", Guard<Send>);
         Function("SetAnimationParameter", Guard<SetAnimationParameter>);
         Function("TriggerAnimation", Guard<TriggerAnimation>);
+        Function("PlayAnimationClip", Guard<PlayAnimationClip>);
+        Function("GetAnimationTime", Guard<AnimationTime>);
 		lua_pop(state, 1);
 	}
+    static int PlayAnimationClip(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        auto& animation = runtime.ComponentOf<AnimationComponent>(runtime.Entity(state));
+        if (!animation.settings.graph.empty())
+        {
+            throw std::runtime_error("PlayAnimationClip requires a clip player");
+        }
+        animation.settings.loop = lua_toboolean(state, 3) != 0;
+        animation.SelectClip(String(state, 2));
+        return 0;
+    }
+
+    static int AnimationTime(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        const auto& animation = runtime.ComponentOf<AnimationComponent>(runtime.Entity(state));
+        lua_pushnumber(state, animation.time);
+        lua_pushboolean(state, animation.playback == AnimationPlayback::Finished);
+        return 2;
+    }
+
+    template<bool Attached>
+    static int PlayParticle(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        if (!runtime.particles)
+        {
+            throw std::runtime_error("VuoksaSystem is unavailable");
+        }
+        const auto effect = String(state, 1);
+        ParticleHandle handle = 0;
+        if constexpr (Attached)
+        {
+            const auto offset = lua_isnoneornil(state, 3) ? glm::vec3(0.0f) : Vector(state, 3);
+            const float scale = lua_isnoneornil(state, 4) ? 1.0f : Float(state, 4);
+            const auto socket = lua_isnoneornil(state, 5) ? std::string() : String(state, 5);
+            handle = runtime.particles->PlayAttached(*runtime.registry, effect, runtime.Entity(state, 2),
+                offset, scale, socket);
+        }
+        else
+        {
+            const float scale = lua_isnoneornil(state, 3) ? 1.0f : Float(state, 3);
+            handle = runtime.particles->PlayAt(effect, Vector(state, 2), scale);
+        }
+        if (handle)
+        {
+            lua_pushinteger(state, static_cast<lua_Integer>(handle));
+        }
+        else
+        {
+            lua_pushnil(state);
+        }
+        return 1;
+    }
+
+    static int ParticleStatistics(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        const auto statistics = runtime.particles ? runtime.particles->GetStatistics() : ParticleSystem::Statistics{};
+        lua_pushinteger(state, static_cast<lua_Integer>(statistics.activeEmitters));
+        lua_pushinteger(state, static_cast<lua_Integer>(statistics.liveParticles));
+        return 2;
+    }
+
+    template<bool Move>
+    static int ControlParticle(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        const auto handle = static_cast<ParticleHandle>(luaL_checkinteger(state, 1));
+        bool result = false;
+        if (runtime.particles)
+        {
+            if constexpr (Move)
+            {
+                result = runtime.particles->Move(handle, Vector(state, 2));
+            }
+            else
+            {
+                result = runtime.particles->Stop(handle);
+            }
+        }
+        lua_pushboolean(state, result);
+        return 1;
+    }
+
 	void Environment()
 	{
 		lua_newtable(state);
@@ -522,6 +615,13 @@ struct ScriptRuntime::Impl
 		Function("IsKeyDown", Guard<Key<0>>); Function("IsKeyPressed", Guard<Key<1>>); Function("IsKeyReleased", Guard<Key<2>>);
         Function("GetClickRay", Guard<ClickRay>);
 		lua_setfield(state, env, "Input");
+        lua_newtable(state);
+        Function("PlayAt", Guard<PlayParticle<false>>);
+        Function("PlayAttached", Guard<PlayParticle<true>>);
+        Function("Move", Guard<ControlParticle<true>>);
+        Function("Stop", Guard<ControlParticle<false>>);
+        Function("GetStatistics", Guard<ParticleStatistics>);
+        lua_setfield(state, env, "VuoksaSystem");
 		if (uiPublisher)
 		{
 			lua_newtable(state);
@@ -636,6 +736,12 @@ void ScriptRuntime::SetUiPublisher(std::function<void(std::string_view, std::str
 {
 	mImpl->CheckThread();
 	mImpl->uiPublisher = std::move(publisher);
+}
+
+void ScriptRuntime::SetParticles(ParticleSystem* particles)
+{
+    mImpl->CheckThread();
+    mImpl->particles = particles;
 }
 
 void ScriptRuntime::SetInput(const InputState& input, bool captured, bool allowEdges)

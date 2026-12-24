@@ -60,6 +60,8 @@ static void DrawStatisticsPanel(EditorContext& ctx, const FrameContext& frame)
 
     if (ctx.engine)
     {
+        const auto& particles = ctx.engine->GetParticles().GetStatistics();
+        ImGui::Text("VuoksaSystem: %zu active emitters, %zu particles", particles.activeEmitters, particles.liveParticles);
         const auto& animation = ctx.engine->GetAnimation().GetStatistics();
         ImGui::Text("Active animation instances: %zu", animation.active);
         ImGui::Text("AnimationSystem CPU phase: %.3f ms", animation.milliseconds);

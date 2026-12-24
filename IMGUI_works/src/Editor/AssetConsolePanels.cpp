@@ -133,6 +133,8 @@ namespace
             return "Prefab";
         case AssetBrowserKind::AnimationGraph:
             return "Animation State Machine";
+        case AssetBrowserKind::ParticleEffect:
+            return "VuoksaSystem Effect";
         case AssetBrowserKind::Script:
             return "Lua Script";
         case AssetBrowserKind::BrokenResource:
@@ -185,6 +187,10 @@ namespace
                 else if (resource.type == AnimationStateMachine::ResourceType)
                 {
                     entry.kind = AssetBrowserKind::AnimationGraph;
+                }
+                else if (resource.type == ParticleEffect::ResourceType)
+                {
+                    entry.kind = AssetBrowserKind::ParticleEffect;
                 }
                 entry.name = resource.name;
                 entry.source = resource.source;
@@ -573,10 +579,12 @@ namespace
                     ? (entry.source.empty() ? entry.path : entry.path + "\nSource: " + entry.source)
                     : entry.diagnostic;
                 ImGui::SetItemTooltip("%s", tooltip.c_str());
-                if ((entry.kind == AssetBrowserKind::StaticMesh || entry.kind == AssetBrowserKind::Material) &&
+                if ((entry.kind == AssetBrowserKind::StaticMesh || entry.kind == AssetBrowserKind::Material ||
+                    entry.kind == AssetBrowserKind::ParticleEffect) &&
                     ImGui::BeginDragDropSource())
                 {
-                    const auto* payload = entry.kind == AssetBrowserKind::StaticMesh ? "LS_STATIC_MESH" : "LS_MATERIAL";
+                    const auto* payload = entry.kind == AssetBrowserKind::StaticMesh ? "LS_STATIC_MESH" :
+                        (entry.kind == AssetBrowserKind::ParticleEffect ? "LS_PARTICLE_EFFECT" : "LS_MATERIAL");
                     ImGui::SetDragDropPayload(payload, entry.reference.c_str(), entry.reference.size() + 1);
                     ImGui::TextUnformatted(label.c_str());
                     ImGui::EndDragDropSource();
@@ -593,6 +601,17 @@ namespace
                         {
                             context.statusMessage = error.what();
                         }
+                    }
+                    if (entry.kind == AssetBrowserKind::ParticleEffect && Editor_CanEditComponents() &&
+                        context.registry && context.registry->valid(context.selected) &&
+                        ImGui::MenuItem("Assign VuoksaSystem effect to selection"))
+                    {
+                        auto* emitter = context.registry->try_get<ParticleEmitterComponent>(context.selected);
+                        if (!emitter)
+                        {
+                            emitter = &context.registry->emplace<ParticleEmitterComponent>(context.selected);
+                        }
+                        emitter->effect = entry.reference;
                     }
                     if (ImGui::MenuItem("Copy project path"))
                     {

@@ -1,4 +1,5 @@
 #include "D3DRenderAdapter.h"
+#include "ParticleSystem.h"
 #include "TextureBenchmark.h"
 
 #include <stdexcept>
@@ -434,6 +435,7 @@ void D3DRenderAdapter::BeginFrame()
     mNextObjectCBIndex = 0;
     mCurrentObjectCBIndex = 0;
     mNextMaterialCBIndex = 0;
+    mNextParticleVertex = 0;
     
     ZoneScopedN("BeginFrame");
     // If GPU has not finished processing commands up to this fence, wait
@@ -1119,6 +1121,10 @@ void D3DRenderAdapter::SetMaterial(MaterialID materialId)
     constants.aoStrength = unit(parameters.aoStrength, 1);
     constants.alphaCutoff = unit(parameters.alphaCutoff, 0.5f);
     constants.textureFlags = gpu.textureFlags;
+    constants.shaderParameters = {
+        finiteOr(parameters.shaderParameters.x, 0.0f),
+        finiteOr(parameters.shaderParameters.y, 0.0f)
+    };
 
     const UINT materialIndex = mNextMaterialCBIndex++;
     if (materialIndex >= 16385)
@@ -1430,6 +1436,36 @@ void D3DRenderAdapter::DrawSubmeshWithMaterial(MeshID meshId, uint32_t submeshIn
     {
         DrawGpuSubmesh(*mesh, submeshIndex, material);
     }
+}
+
+void D3DRenderAdapter::DrawParticleBatch(std::span<const Vertex> vertices, MaterialID material)
+{
+    constexpr UINT vertexCapacity = ParticleSystem::MaxParticles * 6 * 2;
+    if (!mCurrFrameResource || vertices.empty() || vertices.size() > vertexCapacity - mNextParticleVertex)
+    {
+        return;
+    }
+    auto& buffer = mCurrFrameResource->ParticleVertices;
+    if (!buffer)
+    {
+        buffer = std::make_unique<UploadBuffer<Vertex>>(md3dDevice.Get(), vertexCapacity, false);
+    }
+    const auto count = static_cast<UINT>(vertices.size());
+    const D3D12_VERTEX_BUFFER_VIEW view{
+        buffer->Resource()->GetGPUVirtualAddress() + uint64_t(mNextParticleVertex) * sizeof(Vertex),
+        count * static_cast<UINT>(sizeof(Vertex)), static_cast<UINT>(sizeof(Vertex))
+    };
+    for (const auto& vertex : vertices)
+    {
+        buffer->CopyData(mNextParticleVertex++, vertex);
+    }
+    SetTransform(TransformComponent{{0, 0, 0}, {0, 0, 0}, {1, 1, 1}});
+    SetSkinPalette({});
+    SetRenderEntity(entt::null);
+    SetMaterial(material);
+    mCommandList->IASetVertexBuffers(0, 1, &view);
+    mCommandList->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    mCommandList->DrawInstanced(count, 1, 0, 0);
 }
 
 void D3DRenderAdapter::DrawGpuSubmesh(const MeshGPU& mesh, uint32_t submeshIndex, MaterialID material)

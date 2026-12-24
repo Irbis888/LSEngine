@@ -85,6 +85,7 @@ public:
 
     // Draw a specific submesh from a mesh
     void DrawSubmesh(MeshID meshId, uint32_t submeshIndex) override;
+    void DrawParticleBatch(std::span<const Vertex> vertices, MaterialID material) override;
     void DrawSubmeshWithMaterial(MeshID meshId, uint32_t submeshIndex, MaterialID material) override;
     bool PrepareTerrain(const std::shared_ptr<const TerrainResource>&) override;
     void DrawTerrain(const TerrainResource&,const TransformComponent&,const TerrainComponent&,
@@ -307,6 +308,7 @@ private:
     D3D12_GPU_VIRTUAL_ADDRESS mSkinPalette = 0;
     UINT mNextObjectCBIndex = 0;
     UINT mNextMaterialCBIndex = 0;
+    UINT mNextParticleVertex = 0;
 
     // Frame resource management (2 frames in flight for GPU-CPU sync)
     static const int NumFrameResources = 2;

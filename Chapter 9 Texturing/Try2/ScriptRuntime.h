@@ -10,6 +10,8 @@
 #include <thread>
 
 // One interpreter per Engine. All methods must run on its creating thread.
+class ParticleSystem;
+
 class ScriptRuntime
 {
 public:
@@ -46,6 +48,7 @@ public:
     ScriptRuntime& operator=(const ScriptRuntime&) = delete;
     void Bind(entt::registry& registry);
     void Unbind(); // Invalidates references even if ECS IDs are reused after swap.
+    void SetParticles(ParticleSystem* particles);
     void SetInput(const InputState& input, bool captured, bool allowEdges);
     void SetClick(std::optional<ViewportClick> click);
     void SetUiPublisher(std::function<void(std::string_view, std::string)> publisher);

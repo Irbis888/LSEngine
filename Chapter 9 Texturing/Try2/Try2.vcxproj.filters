@@ -325,6 +325,9 @@
     <ClInclude Include="ImageIO.h">
       <Filter>Engine</Filter>
     </ClInclude>
+    <ClCompile Include="ParticleSystem.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="ResourceManager.cpp">
       <Filter>Engine</Filter>
     </ClCompile>
@@ -343,6 +346,9 @@
       <ClCompile Include="SkeletalImport.cpp">
         <Filter>Engine</Filter>
       </ClCompile>
+    <ClInclude Include="ParticleSystem.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ResourceManager.h">
       <Filter>Engine</Filter>
     </ClInclude>
@@ -542,6 +548,10 @@
     </Text>
     <Text Include="Shaders\SurfaceOutput.hlsli"><Filter>Shaders</Filter></Text>
     <Text Include="Shaders\Unlit.hlsl"><Filter>Shaders</Filter></Text>
+    <Text Include="Shaders\VertexLit.hlsl"><Filter>Shaders</Filter></Text>
+    <Text Include="Shaders\VertexLitDepth.hlsl"><Filter>Shaders</Filter></Text>
+    <Text Include="Shaders\Water.hlsl"><Filter>Shaders</Filter></Text>
+    <Text Include="Shaders\Particle.hlsl"><Filter>Shaders</Filter></Text>
   </ItemGroup>
   <ItemGroup>
     <None Include="MATERIALS.md"><Filter>Graphics\Documentation</Filter></None>

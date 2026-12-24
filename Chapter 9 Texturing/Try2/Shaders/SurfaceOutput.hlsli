@@ -1,3 +1,4 @@
+#ifndef SURFACE_CUSTOM_PIXEL
 float4 ShadePixel(SurfaceInterpolants input, bool frontFace)
 {
     const float4 baseColor = ReadBaseColor(input.uv);
@@ -6,6 +7,8 @@ float4 ShadePixel(SurfaceInterpolants input, bool frontFace)
 #endif
     return float4(EncodeSRGB(ShadeSurface(input, frontFace, baseColor.rgb)), baseColor.a);
 }
+
+#endif
 
 #ifdef EDITOR_VIEWPORT
 cbuffer SurfaceSelection : register(b3)

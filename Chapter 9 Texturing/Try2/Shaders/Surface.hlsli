@@ -46,7 +46,7 @@ cbuffer SurfaceMaterial : register(b2)
     float AOStrength;
     float AlphaCutoff;
     uint TextureFlags;
-    float2 MaterialPadding;
+    float2 ShaderParameters;
 };
 
 struct SkinMatrix
@@ -79,7 +79,25 @@ struct SurfaceInterpolants
     float3 normal : NORMAL;
     float3 tangent : TANGENT;
     float2 uv : TEXCOORD;
+#ifdef SURFACE_VERTEX_LIGHT
+    float3 vertexLight : COLOR0;
+#endif
+#ifdef SURFACE_PARTICLE
+    float4 particleColor : COLOR0;
+#endif
 };
+
+#ifdef SURFACE_VERTEX_LIGHT
+float3 SafeUnit(float3 value, float3 fallback);
+
+float3 EvaluateVertexLight(float3 worldNormal)
+{
+    const float3 normal = SafeUnit(worldNormal, float3(0, 1, 0));
+    const float3 sunDirection = SafeUnit(-Lights[0].Direction, float3(0, 1, 0));
+    const float diffuse = saturate(dot(normal, sunDirection));
+    return saturate(max(AmbientLight.rgb, Lights[0].Strength * diffuse));
+}
+#endif
 
 SurfaceInterpolants VS(SurfaceVertex vertex)
 {
@@ -111,6 +129,12 @@ SurfaceInterpolants VS(SurfaceVertex vertex)
     result.normal = mul(vertex.normal, transpose((float3x3)InverseWorld));
     result.tangent = mul(vertex.tangent, (float3x3)World);
     result.uv = mul(float4(vertex.uv, 0, 1), ObjectUV).xy * UVScale + UVOffset;
+#ifdef SURFACE_VERTEX_LIGHT
+    result.vertexLight = EvaluateVertexLight(result.normal);
+#endif
+#ifdef SURFACE_PARTICLE
+    result.particleColor = float4(vertex.tangent, vertex.weights.w);
+#endif
     return result;
 }
 

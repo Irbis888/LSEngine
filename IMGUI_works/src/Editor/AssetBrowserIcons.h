@@ -12,6 +12,7 @@ enum class AssetBrowserKind
     Scene,
     Prefab,
     AnimationGraph,
+    ParticleEffect,
     Script,
     BrokenResource
 };
@@ -85,6 +86,14 @@ inline void Editor_DrawAssetBrowserIcon(AssetBrowserKind kind, ImVec2 origin, fl
         break;
     }
     case AssetBrowserKind::Prefab:
+    case AssetBrowserKind::ParticleEffect:
+    {
+        const ImU32 color = IM_COL32(91, 220, 199, 255);
+        draw.AddCircleFilled(point(8, 15), 3.5f * scale, color);
+        draw.AddCircleFilled(point(15, 8), 2.5f * scale, color);
+        draw.AddCircleFilled(point(18, 16), 1.5f * scale, color);
+        break;
+    }
     case AssetBrowserKind::AnimationGraph:
     {
         const ImU32 color = kind == AssetBrowserKind::Prefab ? IM_COL32(181, 153, 247, 255) : IM_COL32(108, 222, 169, 255);
