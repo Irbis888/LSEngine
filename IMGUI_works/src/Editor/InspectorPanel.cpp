@@ -784,7 +784,7 @@ namespace
         ImGui::PopID();
     }
 
-    void DrawAddComponent(EditorContext& context, entt::entity entity)
+    bool DrawAddComponent(EditorContext& context, entt::entity entity)
     {
         bool uiChanged = false;
         if (ImGui::Button("Add Component"))
@@ -843,7 +843,6 @@ static void DrawInspectorPanel(EditorContext& ctx)
 
     DrawUIHistory(ctx);
     const auto entity = ctx.selected;
-    DrawAddComponent(ctx, entity);
     DrawVuoksaEmitter(ctx, entity);
     auto beforeUI = UISnapshot::Capture(*ctx.registry, entity);
     bool uiChanged = DrawAddComponent(ctx, entity);
