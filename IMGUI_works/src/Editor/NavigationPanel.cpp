@@ -198,6 +198,7 @@ namespace
         }
         ImGui::PushID("Navigation Follower");
         ImGui::Checkbox("Enabled", &follower->enabled);
+        ImGui::DragFloat("Ground offset", &follower->groundOffset, 0.01f, 0.0f, 10.0f);
         ImGui::DragFloat("Speed", &follower->speed, 0.05f, 0.01f, 100.0f);
         ImGui::DragFloat("Acceleration", &follower->acceleration, 0.1f, 0.01f, 1000.0f);
         ImGui::DragFloat("Stopping distance", &follower->stoppingDistance, 0.01f, 0.0f, 10.0f);

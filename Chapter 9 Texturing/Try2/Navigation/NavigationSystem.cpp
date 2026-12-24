@@ -149,6 +149,25 @@ namespace Navigation
             return file.is_absolute() ? file : assetRoot / file;
         }
 
+        std::optional<glm::vec3> FindNearestPoint(glm::vec3 position, const NavAgentComponent& agent) const
+        {
+            if (!query)
+            {
+                return std::nullopt;
+            }
+            const glm::vec3 recastPosition = EngineToRecast(position);
+            const dtQueryFilter filter = MakeFilter(agent);
+            dtPolyRef reference = 0;
+            glm::vec3 nearest(0.0f);
+            const dtStatus status = query->findNearestPoly(&recastPosition.x, &agent.searchExtents.x,
+                &filter, &reference, &nearest.x);
+            if (dtStatusFailed(status) || reference == 0)
+            {
+                return std::nullopt;
+            }
+            return RecastToEngine(nearest);
+        }
+
         void CancelRequests()
         {
             for (auto& [id, result] : results)
@@ -695,7 +714,8 @@ namespace Navigation
                 while (state->second.waypoint < points.size() && remainingTravel > 0.0f)
                 {
                     const size_t waypoint = state->second.waypoint;
-                    const glm::vec3 offset = points[waypoint] - transform.position;
+                    const glm::vec3 target = points[waypoint] + glm::vec3(0.0f, follower.groundOffset, 0.0f);
+                    const glm::vec3 offset = target - transform.position;
                     const float distance = glm::length(offset);
                     const bool finalPoint = waypoint + 1 == points.size();
                     const float tolerance = finalPoint
@@ -729,6 +749,11 @@ namespace Navigation
                     }
                     const float movement = std::min(distance, remainingTravel);
                     transform.position += direction * movement;
+                    const auto surface = FindNearestPoint(transform.position, agent);
+                    if (surface)
+                    {
+                        transform.position.y = surface->y + follower.groundOffset;
+                    }
                     remainingTravel -= movement;
                     if (movement >= distance)
                     {
@@ -1025,21 +1050,7 @@ namespace Navigation
     std::optional<glm::vec3> NavigationSystem::FindNearestPoint(glm::vec3 position,
         const NavAgentComponent& agent) const
     {
-        if (!mImpl->mesh || !mImpl->query)
-        {
-            return std::nullopt;
-        }
-        const glm::vec3 recastPosition = EngineToRecast(position);
-        const dtQueryFilter filter = MakeFilter(agent);
-        dtPolyRef reference = 0;
-        glm::vec3 nearest(0.0f);
-        const dtStatus status = mImpl->query->findNearestPoly(&recastPosition.x, &agent.searchExtents.x,
-            &filter, &reference, &nearest.x);
-        if (dtStatusFailed(status) || reference == 0)
-        {
-            return std::nullopt;
-        }
-        return RecastToEngine(nearest);
+        return mImpl->FindNearestPoint(position, agent);
     }
 
     RaycastResult NavigationSystem::Raycast(glm::vec3 start, glm::vec3 goal, const NavAgentComponent& agent) const

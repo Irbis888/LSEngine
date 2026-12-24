@@ -132,7 +132,7 @@ namespace Navigation
     bool Validate(const NavMeshFollowerComponent& follower, std::string& error)
     {
         error.clear();
-        if (!Positive(follower.speed) || !Positive(follower.acceleration) ||
+        if (!NonNegative(follower.groundOffset) || !Positive(follower.speed) || !Positive(follower.acceleration) ||
             !NonNegative(follower.stoppingDistance) || !Positive(follower.waypointTolerance) ||
             !Positive(follower.turnSpeed) || !NonNegative(follower.turnTolerance))
         {

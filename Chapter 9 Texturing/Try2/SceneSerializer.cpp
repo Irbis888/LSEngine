@@ -885,7 +885,8 @@ namespace
     json NavigationFollowerToJson(const Navigation::NavMeshFollowerComponent& follower)
     {
         return json{
-            { "enabled", follower.enabled }, { "speed", follower.speed }, { "acceleration", follower.acceleration },
+            { "enabled", follower.enabled }, { "groundOffset", follower.groundOffset },
+            { "speed", follower.speed }, { "acceleration", follower.acceleration },
             { "stoppingDistance", follower.stoppingDistance }, { "waypointTolerance", follower.waypointTolerance },
             { "turnSpeed", follower.turnSpeed }, { "turnTolerance", follower.turnTolerance }
         };
@@ -895,6 +896,7 @@ namespace
     {
         Navigation::NavMeshFollowerComponent follower;
         follower.enabled = value.value("enabled", true);
+        follower.groundOffset = value.value("groundOffset", follower.groundOffset);
         follower.speed = value.value("speed", follower.speed);
         follower.acceleration = value.value("acceleration", follower.acceleration);
         follower.stoppingDistance = value.value("stoppingDistance", follower.stoppingDistance);

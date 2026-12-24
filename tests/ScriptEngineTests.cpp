@@ -485,8 +485,8 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
             auto& navigation = engine.GetNavigation();
             auto& navigationRegistry = engine.GetRegistry();
             const auto geometry = Navigation::CaptureGeometry(navigationRegistry, engine.GetResources());
-            Check(geometry.diagnostics.selectedMeshes == 9 && geometry.diagnostics.capturedMeshes == 9,
-                "Navigation demo did not capture exactly its nine opted-in meshes");
+            Check(geometry.diagnostics.selectedMeshes == 25 && geometry.diagnostics.capturedMeshes == 25,
+                "Navigation demo did not capture its floor, original steps, and spiral staircase");
             Check(geometry.diagnostics.unavailableMeshes == 0 && !geometry.Empty(),
                 "Navigation demo mesh data was unavailable");
             Check(navigation.BeginBake(navigationRegistry, engine.GetSceneGeneration()),
@@ -506,7 +506,7 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
                 "Navigation demo bake did not publish a mesh");
             navigation.GetDebugOptions().enabled = true;
             frame();
-            Check(navigationRegistry.view<Navigation::NavMeshSourceComponent>().size() == 10,
+            Check(navigationRegistry.view<Navigation::NavMeshSourceComponent>().size() == 26,
                 "Excluded navigation decoration was not preserved in ECS");
 
             const auto land = Find(navigationRegistry, "LandAgent");
@@ -516,10 +516,17 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
             const auto& waterTransform = navigationRegistry.get<TransformComponent>(water);
             const auto& landAgent = navigationRegistry.get<Navigation::NavAgentComponent>(land);
             const auto& waterAgent = navigationRegistry.get<Navigation::NavAgentComponent>(water);
-            const auto landPath = navigation.FindPath(landTransform.position, glm::vec3(12, 0, -1.5f), landAgent);
+            const glm::vec3 areaRouteStart(-12.0f, 0.4f, -1.5f);
+            const glm::vec3 areaRouteGoal(12.0f, 0.0f, -1.5f);
+            const glm::vec3 spiralGoal(-11.0f, 3.2f, 8.0f);
+            const auto landPath = navigation.FindPath(areaRouteStart, areaRouteGoal, landAgent);
             const auto waterPath = navigation.FindPath(waterTransform.position, glm::vec3(12, 0, 1.5f), waterAgent);
-            Check(landPath.status == Navigation::PathStatus::Complete && waterPath.status == Navigation::PathStatus::Complete,
+            const auto spiralPath = navigation.FindPath(landTransform.position, spiralGoal, landAgent);
+            Check(landPath.status == Navigation::PathStatus::Complete && waterPath.status == Navigation::PathStatus::Complete &&
+                spiralPath.status == Navigation::PathStatus::Complete,
                 "Navigation demo direct queries failed");
+            Check(spiralPath.hasProjectedGoal && spiralPath.projectedGoal.y > 2.8f,
+                "Spiral staircase goal did not project to its top step");
             Check(landPath.waypoints.size() > waterPath.waypoints.size(),
                 "Area filter did not make the land agent avoid the water passage");
             const auto pathLength = [](const Navigation::PathResult& path)
@@ -540,7 +547,7 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
             Write(assets / "Assets/Navigation/Broken.lsnavmesh", "broken navigation asset");
             Check(!navigation.LoadAsset(assets / "Assets/Navigation/Broken.lsnavmesh", error) && navigation.HasNavMesh(),
                 "Failed navigation asset load replaced the active mesh");
-            const auto preservedPath = navigation.FindPath(landTransform.position, glm::vec3(12, 0, -1.5f), landAgent);
+            const auto preservedPath = navigation.FindPath(areaRouteStart, areaRouteGoal, landAgent);
             Check(preservedPath.status == Navigation::PathStatus::Complete &&
                 preservedPath.waypoints.size() == landPath.waypoints.size(),
                 "Failed navigation asset load changed path queries");
@@ -588,7 +595,7 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
                 navigation.Update(navigationRegistry, context);
             }
             Check(landTransform.position == cancelledPosition, "Cancelled navigation follower kept moving");
-            Check(navigation.SetDestination(navigationRegistry, land, glm::vec3(12, 0, -1.5f)) != 0,
+            Check(navigation.SetDestination(navigationRegistry, land, spiralGoal) != 0,
                 "Navigation request after cancellation failed");
             navigationRegistry.emplace<RigidbodyComponent>(land);
             const auto dynamicBodyPosition = landTransform.position;
@@ -600,6 +607,8 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
             navigationRegistry.remove<RigidbodyComponent>(land);
 
             const auto arrivalDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(40);
+            float maximumLandHeight = landTransform.position.y;
+            float maximumSurfaceError = 0.0f;
             while ((navigationRegistry.get<Navigation::NavAgentComponent>(land).hasDestination ||
                 navigationRegistry.get<Navigation::NavAgentComponent>(water).hasDestination) &&
                 std::chrono::steady_clock::now() < arrivalDeadline)
@@ -608,12 +617,25 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
                 timer.Tick();
                 FrameContext context{timer, input, 1.0f / 60};
                 navigation.Update(navigationRegistry, context);
+                maximumLandHeight = std::max(maximumLandHeight, landTransform.position.y);
+                if (navigationRegistry.get<Navigation::NavAgentComponent>(land).hasDestination)
+                {
+                    const auto surface = navigation.FindNearestPoint(landTransform.position, landAgent);
+                    if (surface)
+                    {
+                        const float groundOffset = navigationRegistry.get<Navigation::NavMeshFollowerComponent>(land).groundOffset;
+                        maximumSurfaceError = std::max(maximumSurfaceError,
+                            std::abs(landTransform.position.y - groundOffset - surface->y));
+                    }
+                }
             }
             Check(!navigationRegistry.get<Navigation::NavAgentComponent>(land).hasDestination &&
                 !navigationRegistry.get<Navigation::NavAgentComponent>(water).hasDestination,
                 "Navigation demo followers did not finish their routes");
-            Check(glm::distance(landTransform.position, glm::vec3(12, 0, -1.5f)) < 0.3f &&
-                glm::distance(waterTransform.position, glm::vec3(12, 0, 1.5f)) < 0.3f,
+            Check(maximumLandHeight > 3.4f && maximumSurfaceError < 0.2f,
+                "Navigation follower cut through the spiral steps instead of following their height");
+            Check(glm::distance(landTransform.position, glm::vec3(-11, 3.6f, 8)) < 0.35f &&
+                glm::distance(waterTransform.position, glm::vec3(12, 0.4f, 1.5f)) < 0.3f,
                 "Navigation demo followers stopped away from their goals");
             engine.EndPlay();
 
@@ -627,12 +649,12 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
             const auto& reloadedLandTransform = reloadedRegistry.get<TransformComponent>(reloadedLand);
             const auto& reloadedWaterTransform = reloadedRegistry.get<TransformComponent>(reloadedWater);
             const auto reloadedLandPath = navigation.FindPath(reloadedLandTransform.position,
-                glm::vec3(12, 0, -1.5f), reloadedRegistry.get<Navigation::NavAgentComponent>(reloadedLand));
+                spiralGoal, reloadedRegistry.get<Navigation::NavAgentComponent>(reloadedLand));
             const auto reloadedWaterPath = navigation.FindPath(reloadedWaterTransform.position,
                 glm::vec3(12, 0, 1.5f), reloadedRegistry.get<Navigation::NavAgentComponent>(reloadedWater));
             Check(reloadedLandPath.status == Navigation::PathStatus::Complete &&
                 reloadedWaterPath.status == Navigation::PathStatus::Complete &&
-                reloadedLandPath.waypoints.size() == landPath.waypoints.size() &&
+                reloadedLandPath.waypoints.size() == spiralPath.waypoints.size() &&
                 reloadedWaterPath.waypoints.size() == waterPath.waypoints.size(),
                 "Loaded navigation asset changed demo paths without a rebuild");
             Check(engine.BeginPlay(error), "Navigation demo Play after asset load failed");
@@ -640,7 +662,7 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
             Check(engine.GetScripts().GetError(reloadedLand).empty() && engine.GetScripts().GetError(reloadedWater).empty(),
                 "Navigation Lua demo failed after asset load");
             engine.EndPlay();
-            Check(navigation.SetDestination(reloadedRegistry, reloadedLand, glm::vec3(12, 0, -1.5f)) != 0 &&
+            Check(navigation.SetDestination(reloadedRegistry, reloadedLand, spiralGoal) != 0 &&
                 navigation.GetPath(reloadedLand)->status == Navigation::PathStatus::Pending,
                 "Could not queue a navigation request before scene change");
             Check(engine.LoadScene("Scenes/LuaDemo.json", error), "Scene change with pending navigation failed");
