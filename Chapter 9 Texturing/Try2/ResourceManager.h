@@ -274,6 +274,9 @@ public:
         const glm::vec3& color,
         float roughness = 0.5f);
     MaterialID CreateTexturedMaterial(const MaterialDesc& desc);
+    MaterialID LoadRuntimeSceneMaterial(const std::string& key, const MaterialDesc& desc);
+    MeshID LoadRuntimeScenePrimitive(const std::string& key, const std::string& primitive, const MaterialDesc& desc,
+        uint32_t slices, uint32_t stacks);
     void UpdateTexturedMaterial(MaterialID id, const MaterialDesc& desc);
     // Main thread; preserves parameters, textures, resource ID and all users of it.
     // Instances inherit render state from their base material, so they reject this call.
@@ -342,6 +345,7 @@ private:
     std::unordered_map<MeshID, std::unordered_map<uint32_t, MaterialID>> mSubmeshMaterialOverrides;
     mutable ProjectAssets mProjectAssets;
     std::unordered_map<std::string, MeshID> mMeshAssets;
+    std::unordered_map<std::string, MaterialID> mRuntimeSceneMaterials;
     std::unordered_map<MeshID, Mesh> mMeshes;
     struct BuiltMaterial
     {

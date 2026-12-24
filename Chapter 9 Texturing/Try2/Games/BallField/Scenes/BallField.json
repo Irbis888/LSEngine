@@ -2452,6 +2452,26 @@
       },
       "uiText": { "text": "Нажми меня", "fontSize": 20, "alignment": [0.5, 0.5] },
       "script": { "path": "Games/BallField/Scripts/UIProbe.lua", "enabled": true }
+    },
+    {
+      "tag": "Character Showcase Button",
+      "rectTransform": {
+        "id": "ballfield-showcase-button",
+        "parent": "ballfield-ui-canvas",
+        "anchorMin": [1, 1],
+        "anchorMax": [1, 1],
+        "pivot": [1, 1],
+        "position": [-22, -164],
+        "size": [240, 56]
+      },
+      "uiButton": {
+        "normal": { "texture": "uid:aa3bfd03a3fe45d3ba4a41dc5f3d5298", "color": [0.85, 0.95, 1, 1] },
+        "hover": { "texture": "uid:aa3bfd03a3fe45d3ba4a41dc5f3d5298", "color": [0.5, 1, 0.75, 1] },
+        "pressed": { "texture": "uid:ab3bfd03a3fe45d3ba4a41dc5f3d5298", "color": [1, 0.62, 0.25, 1] },
+        "disabled": { "texture": "uid:aa3bfd03a3fe45d3ba4a41dc5f3d5298", "color": [0.4, 0.4, 0.4, 0.6] }
+      },
+      "uiText": { "text": "Character Showcase", "fontSize": 19, "alignment": [0.5, 0.5] },
+      "script": { "path": "Games/BallField/Scripts/OpenCharacterShowcase.lua", "enabled": true }
     }
   ],
   "name": "BallField",

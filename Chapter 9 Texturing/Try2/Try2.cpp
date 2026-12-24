@@ -72,7 +72,7 @@ public:
     TestApp(HINSTANCE hInstance, bool scriptSmoke = false, const std::string& gameScene = {},
         const std::wstring& title = L"LS Engine", bool gameSmoke = false, bool terrainSmoke = false);
     ~TestApp() override;
-    void LoadGameUI(const std::filesystem::path& path);
+    void LoadGameUI(const std::filesystem::path& path, const std::string& manifestScene);
     LRESULT MsgProc(HWND window, UINT message, WPARAM key, LPARAM coordinates) override;
     /*TestApp(const TestApp& rhs) = delete;
     TestApp& operator=(const TestApp& rhs) = delete;
@@ -103,6 +103,9 @@ public:
 
 private:
     std::unique_ptr<GameUI> mGameUI;
+    std::string mGameUIStartupScene;
+    std::string mGameUIManifestScene;
+    bool HasActiveGameUI() const;
     std::unique_ptr<EditorValidation> mEditorValidation;
     void AfterEditorUI() override
     {
@@ -124,11 +127,11 @@ private:
     }
     void AfterOverlay() override
     {
-        if (mGameUI)
+        if (HasActiveGameUI())
         {
             mGameUI->Tick(mEngine->GetScripts().IsHotReloadEnabled());
         }
-        if (mGameUI && !mMinimized && !mResizing)
+        if (HasActiveGameUI() && !mMinimized && !mResizing)
         {
             mGameUI->Draw(*mEngine, mClientWidth, mClientHeight);
         }
@@ -138,7 +141,7 @@ private:
         }
     }
     std::wstring mPlayTitle;
-    bool mPlayTitleShown = false;
+    uint64_t mPlayTitleGeneration = 0;
     void UpdatePlayWindowTitle();
     std::string mProjectSmoke;
     int mProjectStage = 0, mProjectFrames = 0, mProjectTotalFrames = 0;
@@ -190,12 +193,29 @@ TestApp::~TestApp()
     }
 }
 
-void TestApp::LoadGameUI(const std::filesystem::path& path)
+bool TestApp::HasActiveGameUI() const
 {
+    if (!mGameUI || !mEngine)
+    {
+        return false;
+    }
+    const auto& scene = mEngine->GetScenePath();
+    return _stricmp(scene.c_str(), mGameUIStartupScene.c_str()) == 0 ||
+        _stricmp(scene.c_str(), mGameUIManifestScene.c_str()) == 0;
+}
+
+void TestApp::LoadGameUI(const std::filesystem::path& path, const std::string& manifestScene)
+{
+    const auto& root = mEngine->GetAssetRoot();
+    mGameUIStartupScene = AssetPaths::MakeProjectRelative(root, AssetPaths::ToUtf8(AssetPaths::Resolve(root, mGameScene)));
+    mGameUIManifestScene = AssetPaths::MakeProjectRelative(root, AssetPaths::ToUtf8(AssetPaths::Resolve(root, manifestScene)));
     mGameUI = std::make_unique<GameUI>(path, *static_cast<D3DRenderAdapter*>(mRenderAdapter.get()));
     mEngine->GetScripts().GetRuntime().SetUiPublisher([this](std::string_view key, std::string value)
     {
-        mGameUI->Publish(key, std::move(value));
+        if (HasActiveGameUI())
+        {
+            mGameUI->Publish(key, std::move(value));
+        }
     });
 }
 
@@ -205,7 +225,7 @@ LRESULT TestApp::MsgProc(HWND window, UINT message, WPARAM key, LPARAM coordinat
     {
         return 0;
     }
-    if (mGameUI && mGameUI->RouteInput(window, message, key, coordinates, mInput))
+    if (HasActiveGameUI() && !mEngine->IsSceneLoading() && mGameUI->RouteInput(window, message, key, coordinates, mInput))
     {
         return 0;
     }
@@ -228,7 +248,7 @@ InputState TestApp::GameSmokeInput() const
 void TestApp::PhysicsUpdate(const FrameContext& context)
 {
 	ZoneScopedN("PhysicsUpdate");
-    if (mGameUI && mGameUI->IsModal())
+    if (HasActiveGameUI() && mGameUI->IsModal())
     {
         return;
     }
@@ -244,7 +264,7 @@ void TestApp::PhysicsUpdate(const FrameContext& context)
 void TestApp::Update(const FrameContext& context)
 {
 	ZoneScopedN("Update");
-    if (mGameUI && mGameUI->IsModal() && !mEngine->IsSceneLoading())
+    if (HasActiveGameUI() && mGameUI->IsModal() && !mEngine->IsSceneLoading())
     {
         return;
     }
@@ -269,7 +289,7 @@ void TestApp::Update(const FrameContext& context)
         }
         catch(const std::exception& e){std::cerr<<"TERRAIN_SMOKE_FAIL: "<<e.what()<<std::endl;mTerrainValidation.reset();PostQuitMessage(2);}
     }
-    if (mStandalone && !mGameUI && context.input.keysPressed[VK_ESCAPE])
+    if (mStandalone && !HasActiveGameUI() && context.input.keysPressed[VK_ESCAPE])
     {
         PostQuitMessage(0);
     }
@@ -277,7 +297,7 @@ void TestApp::Update(const FrameContext& context)
 void TestApp::Draw(const FrameContext& context)
 {
 	ZoneScopedN("Draw");
-    if (mGameUI && !mEngine->IsSceneLoading())
+    if (HasActiveGameUI() && !mEngine->IsSceneLoading())
     {
         mGameUI->ApplyCamera(*mEngine);
     }
@@ -355,18 +375,24 @@ void TestApp::CheckScriptSmoke()
 
 void TestApp::UpdatePlayWindowTitle()
 {
-    if (mPlayTitleShown) return;
+    const auto generation = mEngine->GetSceneGeneration();
+    if (mPlayTitleGeneration == generation)
+    {
+        return;
+    }
     const auto& progress = mEngine->GetSceneLoadProgress();
     if (!progress.error.empty())
     {
         SetWindowTextW(mhMainWnd, (mPlayTitle + L" (error: " + AssetPaths::FromUtf8(progress.error).wstring() + L")").c_str());
-        mPlayTitleShown = true;
+        mPlayTitleGeneration = generation;
     }
     else if (mEngine->IsPlaying())
     {
-        const auto controls = mGameUI ? L" | Esc pauses" : L" | Esc closes";
-        SetWindowTextW(mhMainWnd, (mPlayTitle + controls).c_str());
-        mPlayTitleShown = true;
+        const auto controls = HasActiveGameUI() ? L" | Esc pauses" : L" | Esc closes";
+        const auto title = AssetPaths::FromUtf8(mEngine->GetProject().name).wstring() + L" | Play: " +
+            AssetPaths::FromUtf8(mEngine->GetScenePath()).stem().wstring();
+        SetWindowTextW(mhMainWnd, (title + controls).c_str());
+        mPlayTitleGeneration = generation;
     }
 }
 
@@ -825,6 +851,7 @@ int main(int argc, char** argv)
         Project::SetActive(project);
 
         std::string gameScene;
+        std::string manifestScene;
         std::filesystem::path gameUI;
         std::wstring title = L"LS Engine | " + AssetPaths::FromUtf8(project.name).wstring();
         const auto& gameManifest = options.play ? options.playManifest : options.game;
@@ -834,9 +861,10 @@ int main(int argc, char** argv)
             std::ifstream file(manifest);
             if (!file) throw std::runtime_error("Cannot open game manifest");
             const auto data = nlohmann::json::parse(file);
+            manifestScene = data.at("scene").get<std::string>();
             if (!options.play)
             {
-                gameScene = data.at("scene").get<std::string>();
+                gameScene = manifestScene;
                 if (gameScene.empty())
                 {
                     throw std::runtime_error("Game scene must not be empty");
@@ -885,7 +913,7 @@ int main(int argc, char** argv)
             return 0;
         if (!gameUI.empty())
         {
-            theApp.LoadGameUI(gameUI);
+            theApp.LoadGameUI(gameUI, manifestScene);
         }
         if (options.noHotReload) theApp.GetEngine()->GetScripts().SetHotReload(false);
 

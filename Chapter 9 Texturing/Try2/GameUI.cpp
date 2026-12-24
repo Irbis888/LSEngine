@@ -699,9 +699,10 @@ void GameUI::ApplyCamera(Engine& engine)
     }
     auto& cameraData = cameras.get<CameraComponent>(camera);
     auto& transform = cameras.get<TransformComponent>(camera);
-    if (camera != mCameraEntity)
+    if (camera != mCameraEntity || mCameraSceneGeneration != engine.GetSceneGeneration())
     {
         mCameraEntity = camera;
+        mCameraSceneGeneration = engine.GetSceneGeneration();
         mBaseCamera = transform;
         mBaseFov = cameraData.fov;
         mCameraDirty = true;

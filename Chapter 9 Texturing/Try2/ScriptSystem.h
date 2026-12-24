@@ -12,6 +12,7 @@ public:
     explicit ScriptSystem(std::filesystem::path root);
     ~ScriptSystem();
     void Bind(entt::registry& registry);
+    static void PrepareRegistry(entt::registry& registry);
     void SetResources(ResourceManager* resources) { mResources = resources; } // Needed by Entity.Spawn meshes.
     void BeforeSceneChange();
     void SceneReady();

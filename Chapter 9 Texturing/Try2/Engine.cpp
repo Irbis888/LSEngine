@@ -48,6 +48,7 @@ struct Engine::PendingScene
     };
     std::shared_ptr<Result> result;
     JobSystem::TaskHandle task;
+    std::unique_ptr<World> stagedWorld;
     bool publishing = false;
     bool restore = false; // Play snapshot: keep the current scene path.
 };
@@ -89,6 +90,10 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
     mScripts = scriptSystem;
     mScripts->Bind(world.registry);
     mScripts->SetResources(&mResourceManager);
+    mScripts->GetRuntime().SetSceneLoader([this](const std::string& path, std::string& error)
+    {
+        return LoadRuntimeScene(path, error);
+    });
     mScripts->GetRuntime().SetUiProjection([this](glm::vec3 position)
     {
         return mRenderAdapter->ProjectScenePoint(position);
@@ -250,6 +255,10 @@ TerrainSystem& Engine::GetTerrain() { if(!mTerrain)throw std::logic_error("Terra
 bool Engine::BeginPlay(std::string& outError)
 {
     if (!mScripts || IsSceneLoading()) { outError = "Wait for the complete scene before Play"; return false; }
+    if (!IsPlaying())
+    {
+        mPlayScenePath = mScenePath;
+    }
     try { mScripts->BeginPlay(); outError.clear(); return true; }
     catch (const std::exception& error) { outError = error.what(); return false; }
 }
@@ -343,6 +352,38 @@ bool Engine::LoadScene(const std::string& path, std::string& outError)
     return RequestScene(path, outError, false);
 }
 
+bool Engine::LoadRuntimeScene(const std::string& path, std::string& outError)
+{
+    if (!IsPlaying())
+    {
+        outError = "Scene.Load requires an active Play session";
+        return false;
+    }
+    try
+    {
+        const auto relative = AssetPaths::FromUtf8(path);
+        if (relative.has_root_path())
+        {
+            throw std::runtime_error("Scene.Load expects a project-relative path");
+        }
+        const auto filename = AssetPaths::Resolve(mAssetRoot, path);
+        if (!AssetPaths::IsInside(mAssetRoot, filename) || _wcsicmp(filename.extension().c_str(), L".json") != 0)
+        {
+            throw std::runtime_error("Scene.Load expects a JSON scene inside the project");
+        }
+        if (!std::filesystem::is_regular_file(filename))
+        {
+            throw std::runtime_error("Scene file not found: " + path);
+        }
+        return RequestScene(AssetPaths::ToUtf8(filename), outError, false);
+    }
+    catch (const std::exception& error)
+    {
+        outError = error.what();
+        return false;
+    }
+}
+
 bool Engine::RequestScene(const std::string& path, std::string& outError, bool restore)
 {
     if (!mJobs.IsInitialized()) { outError = "Engine is not initialized"; return false; }
@@ -352,17 +393,24 @@ bool Engine::RequestScene(const std::string& path, std::string& outError, bool r
         auto pending = std::make_unique<PendingScene>();
         pending->result = std::make_shared<PendingScene::Result>();
         pending->restore = restore;
-        const std::string filename = AssetPaths::ToUtf8(AssetPaths::Resolve(mAssetRoot, path));
-        pending->task = mJobs.Submit([result = pending->result, filename]
+        if (IsPlaying() && !restore)
         {
-            try { result->data = SceneSerializer::Read(filename); }
+            pending->stagedWorld = std::make_unique<World>();
+            ScriptSystem::PrepareRegistry(pending->stagedWorld->registry);
+        }
+        const std::string filename = AssetPaths::ToUtf8(AssetPaths::Resolve(mAssetRoot, path));
+        const std::string reportedPath = AssetPaths::IsInside(mAssetRoot, AssetPaths::FromUtf8(filename))
+            ? AssetPaths::MakeProjectRelative(mAssetRoot, filename) : path;
+        const bool cacheRuntimeResources = !restore && (mStandalone || IsPlaying());
+        pending->task = mJobs.Submit([result = pending->result, filename, cacheRuntimeResources]
+        {
+            try { result->data = SceneSerializer::Read(filename, cacheRuntimeResources); }
             catch (const std::exception& error) { result->error = error.what(); }
             catch (...) { result->error = "Unknown scene loading error"; }
         }, JobSystem::Priority::Low);
         mPendingScene = std::move(pending);
         // Scenes inside the project are reported (and later saved back) by their project path.
-        mSceneProgress = { true, 0, 0, AssetPaths::MakeProjectRelative(mAssetRoot, filename), {} };
-        if (!AssetPaths::IsInside(mAssetRoot, AssetPaths::FromUtf8(filename))) mSceneProgress.path = path;
+        mSceneProgress = { true, 0, 0, reportedPath, {} };
         TextureBenchmark::Begin(path);
         outError.clear();
         return true; // Accepted: completion/errors arrive through SceneLoadProgress.
@@ -403,6 +451,22 @@ void Engine::PumpSceneLoading()
     }
     if (!mPendingScene) return;
     auto& pending = *mPendingScene;
+    const auto exchangeWorld = [&]
+    {
+        mRetiredWorld = std::make_unique<World>();
+        std::string simulationError;
+        SetAnimationDemoSimulation(false, simulationError);
+        mScripts->BeforeSceneChange();
+        mTerrain->Reset();
+        mAnimation.ClearGraphCache();
+        ++mSceneGeneration;
+        world.registry.swap(mRetiredWorld->registry);
+        if (pending.stagedWorld)
+        {
+            world.registry.swap(pending.stagedWorld->registry);
+        }
+        mScripts->Bind(world.registry);
+    };
     if (!pending.publishing)
     {
         if (!pending.task.IsComplete()) return; // Keep drawing the current scene.
@@ -419,25 +483,22 @@ void Engine::PumpSceneLoading()
         }
         // Finish retiring an older switch before exchanging registries again.
         if (mRetiredWorld) return;
-        mRetiredWorld = std::make_unique<World>();
-        std::string simulationError;
-        SetAnimationDemoSimulation(false, simulationError);
-        mScripts->BeforeSceneChange();
-        mTerrain->Reset();
-        mAnimation.ClearGraphCache();
-        ++mSceneGeneration;
-        world.registry.swap(mRetiredWorld->registry);
-        mScripts->Bind(world.registry);
+        if (!pending.stagedWorld)
+        {
+            exchangeWorld();
+        }
         mSceneProgress.total = pending.result->data.entities.size();
         pending.publishing = true;
     }
+    bool keepPreviousScene = pending.stagedWorld != nullptr;
     try
     {
+        auto& destination = pending.stagedWorld ? *pending.stagedWorld : world;
         size_t batch = 0;
         while (mSceneProgress.created < mSceneProgress.total &&
             (batch == 0 || !overBudget()))
         {
-            SceneSerializer::CreateEntity(world, mResourceManager,
+            SceneSerializer::CreateEntity(destination, mResourceManager,
                 pending.result->data.entities[mSceneProgress.created]);
             ++mSceneProgress.created;
             ++batch;
@@ -445,10 +506,23 @@ void Engine::PumpSceneLoading()
         TracyPlot("Scene entities created", int64_t(mSceneProgress.created));
         if (mSceneProgress.created == mSceneProgress.total)
         {
+            if (pending.stagedWorld)
+            {
+                keepPreviousScene = false;
+                exchangeWorld();
+            }
             mSceneProgress.active = false;
             mStartupScene = false;
             std::cout << "Loaded scene from " << mSceneProgress.path << '\n';
-            if (!pending.restore) mScenePath = mSceneProgress.path;
+            if (!pending.restore)
+            {
+                mScenePath = mSceneProgress.path;
+            }
+            else if (mPlayScenePath)
+            {
+                mScenePath = *mPlayScenePath;
+                mPlayScenePath.reset();
+            }
             mPendingScene.reset();
             if (mQueuedRestore.empty())
             {
@@ -468,7 +542,10 @@ void Engine::PumpSceneLoading()
         mStartupScene = false;
         std::cerr << mSceneProgress.error << '\n';
         mPendingScene.reset();
-        // A failed publication stays stopped rather than initializing a partial scene.
-        EndPlay();
+        // A failed runtime preparation never replaces the running registry.
+        if (!keepPreviousScene)
+        {
+            EndPlay();
+        }
     }
 }

@@ -69,6 +69,8 @@ int main(int argc, char** argv)
         const auto button = Find(registry, "ballfield-ui-button");
         const auto image = Find(registry, "ballfield-ui-image");
         const auto label = Find(registry, "ballfield-ui-label");
+        const auto showcase = Find(registry, "ballfield-showcase-button");
+        Require(registry.get<UITextComponent>(showcase).text == "Character Showcase", "Showcase button label is missing");
         Require(registry.get<UITextComponent>(label).text == "Проверка UI", "UTF-8 text was corrupted");
         const auto& styles = registry.get<UIButtonComponent>(button).states;
         Require(styles[0].texture != styles[2].texture && styles[0].color != styles[1].color,
@@ -78,11 +80,13 @@ int main(int argc, char** argv)
         for (const glm::vec2 viewport : {glm::vec2(800, 600), glm::vec2(1920, 1080), glm::vec2(2560, 1080)})
         {
             const auto layout = SceneUI::Layout(registry, viewport);
-            Require(layout.size() == 4, "Missing UI hierarchy");
+            Require(layout.size() == 5, "Missing UI hierarchy");
             const auto center = Center(layout, button);
             Require(center.x > viewport.x / 2 && center.x < viewport.x && center.y > viewport.y / 2 && center.y < viewport.y,
                 "Canvas scaling or anchors failed");
             Require(SceneUI::HitTest(registry, layout, center) == button, "Button hit test failed");
+            Require(SceneUI::HitTest(registry, layout, Center(layout, showcase)) == showcase,
+                "Showcase button is not independently clickable");
         }
         const glm::vec2 viewport(1280, 720);
         const auto originalCenter = Center(SceneUI::Layout(registry, viewport), button);
@@ -121,10 +125,14 @@ int main(int argc, char** argv)
         const auto restoredImage = Find(restored.registry, "ballfield-ui-image");
         Require(restored.registry.get<UIImageComponent>(restoredImage).visual.texture == registry.get<UIImageComponent>(image).visual.texture &&
             restored.registry.get<UIImageComponent>(restoredImage).visual.color == registry.get<UIImageComponent>(image).visual.color &&
-            SceneUI::Layout(restored.registry, viewport).size() == 4, "Scene lost UI data");
+            SceneUI::Layout(restored.registry, viewport).size() == 5, "Scene lost UI data");
         std::ifstream script(root / "Games/BallField/Scripts/UIProbe.lua", std::ios::binary);
         const std::string source((std::istreambuf_iterator<char>(script)), std::istreambuf_iterator<char>());
         Require(!source.empty() && ScriptRuntime::CheckSyntax(source, "UIProbe.lua").empty(), "UI Lua syntax failed");
+        std::ifstream showcaseScript(root / "Games/BallField/Scripts/OpenCharacterShowcase.lua", std::ios::binary);
+        const std::string showcaseSource((std::istreambuf_iterator<char>(showcaseScript)), std::istreambuf_iterator<char>());
+        Require(!showcaseSource.empty() && ScriptRuntime::CheckSyntax(showcaseSource, "OpenCharacterShowcase.lua").empty(),
+            "Showcase button Lua syntax failed");
         std::filesystem::remove(saved);
         std::filesystem::remove(prefab);
         std::cout << "SCENE_UI_COMPONENTS_PASS: Ballfield alpha, UTF-8, anchors, hierarchy, rotation, overlap, UID scene/prefab round trip, Lua syntax\n";

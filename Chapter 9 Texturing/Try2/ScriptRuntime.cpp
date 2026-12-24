@@ -135,6 +135,8 @@ struct ScriptRuntime::Impl
     std::optional<ViewportClick> click;
 	std::function<void(std::string_view, std::string)> uiPublisher;
     std::function<std::optional<glm::vec2>(glm::vec3)> uiProjection;
+    std::function<bool(const std::string&, std::string&)> sceneLoader;
+    bool destroying = false;
     std::unordered_map<entt::entity, std::unordered_set<entt::entity>> uiSubscribers;
 	uint32_t instructionLimit = 200000;
 	lua_Integer randomSeed = 0;
@@ -508,6 +510,34 @@ struct ScriptRuntime::Impl
         return 0;
     }
 
+    static int LoadScene(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        const auto path = String(state, 1);
+        std::string error;
+        bool accepted = false;
+        if (runtime.destroying)
+        {
+            error = "Scene.Load is not available during OnDestroy";
+        }
+        else if (runtime.sceneLoader)
+        {
+            accepted = runtime.sceneLoader(path, error);
+        }
+        else
+        {
+            error = "Scene loading is not available";
+        }
+        lua_pushboolean(state, accepted);
+        if (accepted)
+        {
+            return 1;
+        }
+        lua_pushlstring(state, error.data(), error.size());
+        return 2;
+    }
+
     static int WorldToScreen(lua_State* state)
     {
         auto& self = Self(state);
@@ -691,6 +721,9 @@ struct ScriptRuntime::Impl
         Function("Unsubscribe", Guard<UnsubscribeUI>);
         Function("WorldToScreen", Guard<WorldToScreen>);
         lua_setfield(state, env, "UI");
+        lua_newtable(state);
+        Function("Load", Guard<LoadScene>);
+        lua_setfield(state, env, "Scene");
 		if (uiPublisher)
 		{
 			lua_newtable(state);
@@ -813,6 +846,12 @@ void ScriptRuntime::SetUiProjection(std::function<std::optional<glm::vec2>(glm::
     mImpl->uiProjection = std::move(projection);
 }
 
+void ScriptRuntime::SetSceneLoader(std::function<bool(const std::string&, std::string&)> loader)
+{
+    mImpl->CheckThread();
+    mImpl->sceneLoader = std::move(loader);
+}
+
 void ScriptRuntime::QueueUiClick(entt::entity button)
 {
     auto& impl = *mImpl;
@@ -916,9 +955,18 @@ bool ScriptRuntime::Call(Instance& instance, const char* callback, float dt, con
 		bool edges;
 		Context(Impl& impl, entt::entity entity, const char* method) : impl(impl), edges(impl.allowEdges)
 		{
-			impl.callback = true; impl.current = entity; impl.allowEdges = edges && std::string_view(method) == "OnUpdate";
+			impl.callback = true;
+            impl.current = entity;
+            impl.allowEdges = edges && std::string_view(method) == "OnUpdate";
+            impl.destroying = std::string_view(method) == "OnDestroy";
 		}
-		~Context() { impl.callback = false; impl.current = entt::null; impl.allowEdges = edges; }
+        ~Context()
+        {
+            impl.callback = false;
+            impl.current = entt::null;
+            impl.allowEdges = edges;
+            impl.destroying = false;
+        }
 	} context(impl, instance.entity, callback);
 	const auto error = impl.ProtectedCall(arguments, 0);
 	if (error.empty()) return true;

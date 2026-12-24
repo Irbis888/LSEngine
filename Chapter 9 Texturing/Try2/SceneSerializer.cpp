@@ -1204,7 +1204,7 @@ void SceneSerializer::Load(World& world, const std::string& path)
     Load(world, resources, path);
 }
 
-SceneSerializer::SceneData SceneSerializer::Read(const std::string& path)
+SceneSerializer::SceneData SceneSerializer::Read(const std::string& path, bool cacheRuntimeResources)
 try
 {
     ZoneScopedN("Scene CPU read parse and validate");
@@ -1214,11 +1214,22 @@ try
     in >> scene;
     SceneData data;
     // Use a reference: value("entities", ...) copied the entire JSON tree.
-    if (!scene.contains("entities")) return data;
+    if (!scene.is_object() || !scene.contains("entities"))
+    {
+        throw std::runtime_error("Scene must contain an entities array");
+    }
     const auto& entities = scene.at("entities");
     if (!entities.is_array()) throw std::runtime_error("Scene entities must be an array");
     data.entities.reserve(entities.size());
-    for (const auto& value : entities) data.entities.push_back(ReadEntity(value, "Entity"));
+    for (const auto& value : entities)
+    {
+        auto entity = ReadEntity(value, "Entity");
+        if (cacheRuntimeResources && entity.mesh && entity.mesh->material && !entity.mesh->existing)
+        {
+            entity.runtimeResourceKey = path + ":" + std::to_string(data.entities.size()) + ":" + value.at("mesh").dump();
+        }
+        data.entities.push_back(std::move(entity));
+    }
     // A scene can put its camera last. Publish camera and lights before mesh
     // batches, so progressive rendering has a valid view from the first batch.
     const auto priority = [](const EntityDescription& entity)
@@ -1301,10 +1312,21 @@ void SceneSerializer::Instantiate(entt::registry& registry, entt::entity entity,
         MeshComponent component{};
         try
         {
-            component.meshID = CreateMesh(resources, *description.mesh);
+            const auto& mesh = *description.mesh;
+            const auto& resourceKey = description.runtimeResourceKey;
+            if (!resourceKey.empty() && mesh.source == "primitive")
+            {
+                component.meshID = resources.LoadRuntimeScenePrimitive(resourceKey, mesh.primitive, *mesh.material,
+                    mesh.slices, mesh.stacks);
+            }
+            else
+            {
+                component.meshID = CreateMesh(resources, mesh);
+            }
             if (description.mesh->source != "primitive" && description.mesh->material)
             {
-                component.inlineMaterial = resources.CreateTexturedMaterial(*description.mesh->material);
+                component.inlineMaterial = resourceKey.empty() ? resources.CreateTexturedMaterial(*mesh.material) :
+                    resources.LoadRuntimeSceneMaterial(resourceKey, *mesh.material);
             }
         }
         catch (const std::exception& error)

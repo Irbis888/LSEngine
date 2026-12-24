@@ -147,6 +147,7 @@ private:
     int mCameraAngle = 0;
     bool mWideView = false;
     entt::entity mCameraEntity = entt::null;
+    uint64_t mCameraSceneGeneration = 0;
     TransformComponent mBaseCamera{};
     float mBaseFov = 0;
 };
