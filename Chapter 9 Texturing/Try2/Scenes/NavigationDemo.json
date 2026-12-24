@@ -5,8 +5,16 @@
     {
       "tag": "NavigationRegion",
       "navMeshRegion": {
-        "boundsMin": [-20, -2, -20],
-        "boundsMax": [20, 8, 20],
+        "boundsMin": [
+          -20,
+          -2,
+          -20
+        ],
+        "boundsMax": [
+          20,
+          8,
+          20
+        ],
         "cellSize": 0.2,
         "cellHeight": 0.1,
         "tileSize": 64,
@@ -23,214 +31,1054 @@
         "detailSampleMaxError": 1,
         "queryNodePoolSize": 8192,
         "assetPath": "Assets/Navigation/NavigationDemo.lsnavmesh",
-        "areaCosts": [1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "revision": 1
+        "areaCosts": [
+          1,
+          1,
+          4,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "revision": 2
       }
     },
     {
       "tag": "NavigationFloor",
       "transform": {
-        "position": [0, -0.2, 0],
-        "rotation": [0, 0, 0],
-        "scale": [40, 0.4, 40]
+        "position": [
+          0,
+          -0.2,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          40,
+          0.4,
+          40
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationFloorMaterial",
-          "color": [0.24, 0.28, 0.25],
+          "color": [
+            0.24,
+            0.28,
+            0.25
+          ],
           "roughness": 0.8
         }
       },
-      "navMeshSource": { "included": true, "area": 1 }
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
     },
     {
       "tag": "NorthWall",
       "transform": {
-        "position": [0, 1.5, 9.5],
-        "rotation": [0, 0, 0],
-        "scale": [1, 3, 13]
+        "position": [
+          0,
+          1.5,
+          9.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          3,
+          13
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationWallMaterial",
-          "color": [0.55, 0.34, 0.18],
+          "color": [
+            0.55,
+            0.34,
+            0.18
+          ],
           "roughness": 0.75
         }
       },
-      "navMeshSource": { "included": true, "area": 1 }
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
     },
     {
       "tag": "SouthWall",
       "transform": {
-        "position": [0, 1.5, -9.5],
-        "rotation": [0, 0, 0],
-        "scale": [1, 3, 13]
+        "position": [
+          0,
+          1.5,
+          -9.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          3,
+          13
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationWallMaterial",
-          "color": [0.55, 0.34, 0.18],
+          "color": [
+            0.55,
+            0.34,
+            0.18
+          ],
           "roughness": 0.75
         }
       },
-      "navMeshSource": { "included": true, "area": 1 }
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
     },
     {
       "tag": "WaterPassage",
       "transform": {
-        "position": [0, 0.04, 0],
-        "rotation": [0, 0, 0],
-        "scale": [3, 1, 6]
+        "position": [
+          0,
+          0.04,
+          0
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          3,
+          1,
+          6
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "plane",
         "material": {
           "name": "NavigationWaterMaterial",
-          "color": [0.08, 0.35, 0.75],
+          "color": [
+            0.08,
+            0.35,
+            0.75
+          ],
           "roughness": 0.2
         }
       },
-      "navMeshSource": { "included": true, "area": 2 }
+      "navMeshSource": {
+        "included": true,
+        "area": 2
+      }
     },
     {
       "tag": "WalkableRamp",
       "transform": {
-        "position": [-9, 0.72, -11],
-        "rotation": [0, 0, -0.24],
-        "scale": [6, 0.3, 3]
+        "position": [
+          -9,
+          0.72,
+          -11
+        ],
+        "rotation": [
+          0,
+          0,
+          -0.24
+        ],
+        "scale": [
+          6,
+          0.3,
+          3
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationRampMaterial",
-          "color": [0.42, 0.48, 0.3],
+          "color": [
+            0.42,
+            0.48,
+            0.3
+          ],
           "roughness": 0.7
         }
       },
-      "navMeshSource": { "included": true, "area": 1 }
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
     },
     {
       "tag": "StepOne",
       "transform": {
-        "position": [5, 0.1, -11],
-        "rotation": [0, 0, 0],
-        "scale": [1, 0.2, 3]
+        "position": [
+          5,
+          0.1,
+          -11
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          0.2,
+          3
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationStepsMaterial",
-          "color": [0.5, 0.48, 0.38],
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
           "roughness": 0.8
         }
       },
-      "navMeshSource": { "included": true, "area": 1 }
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
     },
     {
       "tag": "StepTwo",
       "transform": {
-        "position": [6, 0.2, -11],
-        "rotation": [0, 0, 0],
-        "scale": [1, 0.4, 3]
+        "position": [
+          6,
+          0.2,
+          -11
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          0.4,
+          3
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationStepsMaterial",
-          "color": [0.5, 0.48, 0.38],
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
           "roughness": 0.8
         }
       },
-      "navMeshSource": { "included": true, "area": 1 }
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
     },
     {
       "tag": "StepThree",
       "transform": {
-        "position": [7, 0.3, -11],
-        "rotation": [0, 0, 0],
-        "scale": [1, 0.6, 3]
+        "position": [
+          7,
+          0.3,
+          -11
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          0.6,
+          3
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationStepsMaterial",
-          "color": [0.5, 0.48, 0.38],
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
           "roughness": 0.8
         }
       },
-      "navMeshSource": { "included": true, "area": 1 }
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
     },
     {
       "tag": "StepFour",
       "transform": {
-        "position": [8, 0.4, -11],
-        "rotation": [0, 0, 0],
-        "scale": [1, 0.8, 3]
+        "position": [
+          8,
+          0.4,
+          -11
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          1,
+          0.8,
+          3
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationStepsMaterial",
-          "color": [0.5, 0.48, 0.38],
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
           "roughness": 0.8
         }
       },
-      "navMeshSource": { "included": true, "area": 1 }
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep01",
+      "transform": {
+        "position": [
+          -8.0,
+          0.1,
+          11.0
+        ],
+        "rotation": [
+          0,
+          0.0,
+          0
+        ],
+        "scale": [
+          1.2,
+          0.2,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep02",
+      "transform": {
+        "position": [
+          -7.072949,
+          0.2,
+          10.85317
+        ],
+        "rotation": [
+          0,
+          0.314159,
+          0
+        ],
+        "scale": [
+          1.2,
+          0.4,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep03",
+      "transform": {
+        "position": [
+          -6.236644,
+          0.3,
+          10.427051
+        ],
+        "rotation": [
+          0,
+          0.628319,
+          0
+        ],
+        "scale": [
+          1.2,
+          0.6,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep04",
+      "transform": {
+        "position": [
+          -5.572949,
+          0.4,
+          9.763356
+        ],
+        "rotation": [
+          0,
+          0.942478,
+          0
+        ],
+        "scale": [
+          1.2,
+          0.8,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep05",
+      "transform": {
+        "position": [
+          -5.14683,
+          0.5,
+          8.927051
+        ],
+        "rotation": [
+          0,
+          1.256637,
+          0
+        ],
+        "scale": [
+          1.2,
+          1.0,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep06",
+      "transform": {
+        "position": [
+          -5.0,
+          0.6,
+          8.0
+        ],
+        "rotation": [
+          0,
+          1.570796,
+          0
+        ],
+        "scale": [
+          1.2,
+          1.2,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep07",
+      "transform": {
+        "position": [
+          -5.14683,
+          0.7,
+          7.072949
+        ],
+        "rotation": [
+          0,
+          1.884956,
+          0
+        ],
+        "scale": [
+          1.2,
+          1.4,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep08",
+      "transform": {
+        "position": [
+          -5.572949,
+          0.8,
+          6.236644
+        ],
+        "rotation": [
+          0,
+          2.199115,
+          0
+        ],
+        "scale": [
+          1.2,
+          1.6,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep09",
+      "transform": {
+        "position": [
+          -6.236644,
+          0.9,
+          5.572949
+        ],
+        "rotation": [
+          0,
+          2.513274,
+          0
+        ],
+        "scale": [
+          1.2,
+          1.8,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep10",
+      "transform": {
+        "position": [
+          -7.072949,
+          1.0,
+          5.14683
+        ],
+        "rotation": [
+          0,
+          2.827433,
+          0
+        ],
+        "scale": [
+          1.2,
+          2.0,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep11",
+      "transform": {
+        "position": [
+          -8.0,
+          1.1,
+          5.0
+        ],
+        "rotation": [
+          0,
+          3.141593,
+          0
+        ],
+        "scale": [
+          1.2,
+          2.2,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep12",
+      "transform": {
+        "position": [
+          -8.927051,
+          1.2,
+          5.14683
+        ],
+        "rotation": [
+          0,
+          3.455752,
+          0
+        ],
+        "scale": [
+          1.2,
+          2.4,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep13",
+      "transform": {
+        "position": [
+          -9.763356,
+          1.3,
+          5.572949
+        ],
+        "rotation": [
+          0,
+          3.769911,
+          0
+        ],
+        "scale": [
+          1.2,
+          2.6,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep14",
+      "transform": {
+        "position": [
+          -10.427051,
+          1.4,
+          6.236644
+        ],
+        "rotation": [
+          0,
+          4.08407,
+          0
+        ],
+        "scale": [
+          1.2,
+          2.8,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep15",
+      "transform": {
+        "position": [
+          -10.85317,
+          1.5,
+          7.072949
+        ],
+        "rotation": [
+          0,
+          4.39823,
+          0
+        ],
+        "scale": [
+          1.2,
+          3.0,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
+    },
+    {
+      "tag": "SpiralStep16",
+      "transform": {
+        "position": [
+          -11.0,
+          1.6,
+          8.0
+        ],
+        "rotation": [
+          0,
+          4.712389,
+          0
+        ],
+        "scale": [
+          1.2,
+          3.2,
+          2.4
+        ]
+      },
+      "mesh": {
+        "source": "primitive",
+        "primitive": "cube",
+        "material": {
+          "name": "NavigationStepsMaterial",
+          "color": [
+            0.5,
+            0.48,
+            0.38
+          ],
+          "roughness": 0.8
+        }
+      },
+      "navMeshSource": {
+        "included": true,
+        "area": 1
+      }
     },
     {
       "tag": "ExcludedDecoration",
       "transform": {
-        "position": [-14, 1, 10],
-        "rotation": [0, 0.4, 0],
-        "scale": [2, 2, 2]
+        "position": [
+          -14,
+          1,
+          10
+        ],
+        "rotation": [
+          0,
+          0.4,
+          0
+        ],
+        "scale": [
+          2,
+          2,
+          2
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "cube",
         "material": {
           "name": "NavigationDecorationMaterial",
-          "color": [0.55, 0.12, 0.45],
+          "color": [
+            0.55,
+            0.12,
+            0.45
+          ],
           "roughness": 0.55
         }
       },
-      "navMeshSource": { "included": false, "area": 1 }
+      "navMeshSource": {
+        "included": false,
+        "area": 1
+      }
     },
     {
       "tag": "LandAgent",
       "transform": {
-        "position": [-12, 0.4, -1.5],
-        "rotation": [0, 0, 0],
-        "scale": [0.8, 0.8, 0.8]
+        "position": [
+          -8,
+          0.4,
+          14
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.8,
+          0.8,
+          0.8
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere",
         "material": {
           "name": "LandAgentMaterial",
-          "color": [0.95, 0.72, 0.12],
+          "color": [
+            0.95,
+            0.72,
+            0.12
+          ],
           "roughness": 0.4
         }
       },
       "navAgent": {
         "radius": 0.4,
         "height": 1.8,
-        "destination": [12, 0, -1.5],
+        "destination": [
+          -11,
+          3.2,
+          8
+        ],
         "hasDestination": false,
         "allowedAreas": 2,
-        "areaCosts": [1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "searchExtents": [3, 4, 3],
+        "areaCosts": [
+          1,
+          1,
+          4,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "searchExtents": [
+          3,
+          4,
+          3
+        ],
         "maxPathPolygons": 512,
         "maxStraightPathPoints": 128
       },
@@ -241,41 +1089,93 @@
         "stoppingDistance": 0.12,
         "waypointTolerance": 0.15,
         "turnSpeed": 10,
-        "turnTolerance": 0.08
+        "turnTolerance": 0.08,
+        "groundOffset": 0.4
       },
       "script": {
         "path": "Scripts/NavigationAgent.lua",
         "enabled": true,
         "parameters": {
-          "target": { "type": "Vec3", "value": [12, 0, -1.5] },
-          "allowedAreas": { "type": "number", "value": 2 }
+          "target": {
+            "type": "Vec3",
+            "value": [
+              -11,
+              3.2,
+              8
+            ]
+          },
+          "allowedAreas": {
+            "type": "number",
+            "value": 2
+          }
         }
       }
     },
     {
       "tag": "WaterAgent",
       "transform": {
-        "position": [-12, 0.4, 1.5],
-        "rotation": [0, 0, 0],
-        "scale": [0.8, 0.8, 0.8]
+        "position": [
+          -12,
+          0.4,
+          1.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.8,
+          0.8,
+          0.8
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere",
         "material": {
           "name": "WaterAgentMaterial",
-          "color": [0.12, 0.8, 0.95],
+          "color": [
+            0.12,
+            0.8,
+            0.95
+          ],
           "roughness": 0.35
         }
       },
       "navAgent": {
         "radius": 0.4,
         "height": 1.8,
-        "destination": [12, 0, 1.5],
+        "destination": [
+          12,
+          0,
+          1.5
+        ],
         "hasDestination": false,
         "allowedAreas": 6,
-        "areaCosts": [1, 1, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1],
-        "searchExtents": [3, 4, 3],
+        "areaCosts": [
+          1,
+          1,
+          4,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "searchExtents": [
+          3,
+          4,
+          3
+        ],
         "maxPathPolygons": 512,
         "maxStraightPathPoints": 128
       },
@@ -286,30 +1186,57 @@
         "stoppingDistance": 0.12,
         "waypointTolerance": 0.15,
         "turnSpeed": 10,
-        "turnTolerance": 0.08
+        "turnTolerance": 0.08,
+        "groundOffset": 0.4
       },
       "script": {
         "path": "Scripts/NavigationAgent.lua",
         "enabled": true,
         "parameters": {
-          "target": { "type": "Vec3", "value": [12, 0, 1.5] },
-          "allowedAreas": { "type": "number", "value": 6 }
+          "target": {
+            "type": "Vec3",
+            "value": [
+              12,
+              0,
+              1.5
+            ]
+          },
+          "allowedAreas": {
+            "type": "number",
+            "value": 6
+          }
         }
       }
     },
     {
       "tag": "LandGoal",
       "transform": {
-        "position": [12, 0.15, -1.5],
-        "rotation": [0, 0, 0],
-        "scale": [0.5, 0.3, 0.5]
+        "position": [
+          -11,
+          3.35,
+          8
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.5,
+          0.3,
+          0.5
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere",
         "material": {
           "name": "LandGoalMaterial",
-          "color": [0.95, 0.72, 0.12],
+          "color": [
+            0.95,
+            0.72,
+            0.12
+          ],
           "roughness": 0.5
         }
       }
@@ -317,16 +1244,32 @@
     {
       "tag": "WaterGoal",
       "transform": {
-        "position": [12, 0.15, 1.5],
-        "rotation": [0, 0, 0],
-        "scale": [0.5, 0.3, 0.5]
+        "position": [
+          12,
+          0.15,
+          1.5
+        ],
+        "rotation": [
+          0,
+          0,
+          0
+        ],
+        "scale": [
+          0.5,
+          0.3,
+          0.5
+        ]
       },
       "mesh": {
         "source": "primitive",
         "primitive": "sphere",
         "material": {
           "name": "WaterGoalMaterial",
-          "color": [0.12, 0.8, 0.95],
+          "color": [
+            0.12,
+            0.8,
+            0.95
+          ],
           "roughness": 0.5
         }
       }
@@ -334,12 +1277,28 @@
     {
       "tag": "NavigationSun",
       "transform": {
-        "position": [0, 8, 0],
-        "rotation": [0.9, -0.7, 0],
-        "scale": [1, 1, 1]
+        "position": [
+          0,
+          8,
+          0
+        ],
+        "rotation": [
+          0.9,
+          -0.7,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
       },
       "directionalLight": {
-        "color": [1, 0.96, 0.88],
+        "color": [
+          1,
+          0.96,
+          0.88
+        ],
         "intensity": 1.6,
         "enabled": true
       }
@@ -347,9 +1306,21 @@
     {
       "tag": "NavigationCamera",
       "transform": {
-        "position": [22, 25, -30],
-        "rotation": [0.55, -0.6, 0],
-        "scale": [1, 1, 1]
+        "position": [
+          22,
+          25,
+          -30
+        ],
+        "rotation": [
+          0.55,
+          -0.6,
+          0
+        ],
+        "scale": [
+          1,
+          1,
+          1
+        ]
       },
       "camera": {
         "fov": 1.05,

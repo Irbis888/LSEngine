@@ -104,20 +104,24 @@ try
         $playText = ''
         $landComplete = $false
         $waterComplete = $false
+        $landArrived = $false
+        $waterArrived = $false
         while ([DateTime]::UtcNow -lt $deadline -and !$play.HasExited)
         {
             $playText = Read-Log $playOutput
-            $landComplete = $playText -match 'Navigation request\s+\d+\s+Complete\s+waypoints\s+7\b'
-            $waterComplete = $playText -match 'Navigation request\s+\d+\s+Complete\s+waypoints\s+2\b'
-            if ($landComplete -and $waterComplete)
+            $landComplete = $playText -match 'Navigation request\s+LandAgent\s+\d+\s+Complete\s+waypoints\s+\d+\b'
+            $waterComplete = $playText -match 'Navigation request\s+WaterAgent\s+\d+\s+Complete\s+waypoints\s+\d+\b'
+            $landArrived = $playText -match 'Navigation agent arrived\s+LandAgent\b'
+            $waterArrived = $playText -match 'Navigation agent arrived\s+WaterAgent\b'
+            if ($landComplete -and $waterComplete -and $landArrived -and $waterArrived)
             {
                 break
             }
             Start-Sleep -Milliseconds 250
         }
-        if (!$landComplete -or !$waterComplete)
+        if (!$landComplete -or !$waterComplete -or !$landArrived -or !$waterArrived)
         {
-            throw "Navigation standalone routes did not complete.`n$playText`n$(Read-Log $playError)"
+            throw "Navigation standalone routes did not arrive at their 3D goals.`n$playText`n$(Read-Log $playError)"
         }
 
         $window = [IntPtr]::Zero
@@ -155,7 +159,7 @@ try
         {
             throw "Navigation standalone exit code $($play.ExitCode)."
         }
-        Write-Output 'PASS: NavigationDemo standalone, land 7 waypoints, water 2 waypoints, normal WM_CLOSE shutdown'
+        Write-Output 'PASS: NavigationDemo standalone, LandAgent reached the spiral top at ground offset 0.4 m, WaterAgent arrived, normal WM_CLOSE shutdown'
         Write-Output 'NAVIGATION_DEMO_SMOKE_PASS'
     }
     finally

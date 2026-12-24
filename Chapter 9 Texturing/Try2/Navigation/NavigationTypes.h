@@ -85,6 +85,7 @@ namespace Navigation
     struct NavMeshFollowerComponent
     {
         bool enabled = true;
+        float groundOffset = 0.0f;
         float speed = 3.5f;
         float acceleration = 12.0f;
         float stoppingDistance = 0.1f;

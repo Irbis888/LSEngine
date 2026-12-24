@@ -29,7 +29,7 @@ Only meshes with both `MeshComponent` and an included `NavMeshSourceComponent` a
 
 An agent uses `NavAgentComponent` for area flags, per-area costs, projection extents, and path limits. Area flags use bit `1 << area`: walkable is `2`, water is `4`, and the default walkable-or-water mask is `6`.
 
-`NavMeshFollowerComponent` is optional. It changes only `TransformComponent`, accelerates up to its speed limit, turns toward its waypoint, and does not move entities with a dynamic rigidbody. It follows only complete paths; partial, failed, cancelled, or stale paths stop it.
+`NavMeshFollowerComponent` is optional. It changes only `TransformComponent`, accelerates up to its speed limit, turns toward its waypoint, and does not move entities with a dynamic rigidbody. During movement it projects the current position onto the NavMesh, so ramps, stairs, and overlapping spiral levels update the entity's height instead of cutting a straight line between distant waypoints. Set `groundOffset` to the vertical distance from the NavMesh surface to the entity pivot; for a sphere this is usually its scaled radius. The follower uses only complete paths; partial, failed, cancelled, or stale paths stop it.
 
 ## Editor workflow
 
@@ -91,7 +91,7 @@ Projected endpoints are present only when their respective projection succeeded.
 
 ## Demo
 
-`Scenes/NavigationDemo.json` contains a floor, walls, a water passage, a ramp, steps, an explicitly excluded decoration, and two scripted agents. The land agent has only the walkable flag and goes around the wall. The water-enabled agent uses the shorter water passage. Press **R** to request targets again or **C** to cancel.
+`Scenes/NavigationDemo.json` contains a floor, walls, a water passage, a ramp, straight steps, a 270-degree spiral staircase, an explicitly excluded decoration, and two scripted agents. The land agent climbs 16 spiral steps to the top surface at `Y=3.2`; its sphere pivot stays at `Y=3.6` because its `groundOffset` is `0.4`. The water-enabled agent uses the shorter water passage. Press **R** to request targets again or **C** to cancel.
 
 ```powershell
 Try2.exe --play --project Samples.lsproject --scene Scenes/NavigationDemo.json
