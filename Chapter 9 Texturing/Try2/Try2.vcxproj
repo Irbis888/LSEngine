@@ -72,7 +72,7 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <IMGUI_WORKS>$(SolutionDir)..\..\IMGUI_works</IMGUI_WORKS>
-    <LSEnableNavigation Condition="'$(LSEnableNavigation)' == ''">false</LSEnableNavigation>
+    <LSEnableNavigation Condition="'$(LSEnableNavigation)' == ''">true</LSEnableNavigation>
   </PropertyGroup>
   <ItemDefinitionGroup Condition="'$(LSEnableNavigation)' == 'true'">
     <ClCompile>
