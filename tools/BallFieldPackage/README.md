@@ -20,7 +20,7 @@
 ## Как проверить краш-репорт
 
 1. Запустите игру без подключённого отладчика и дождитесь появления поля.
-2. Откройте **Esc → Crash tests** и выберите **Access violation** или **Integer divide by zero**. Это тестовые исключения Windows. Игра завершится.
+2. Откройте **Esc → Crash tests** и выберите **Access violation**, **Integer divide by zero** или **Assertion failure**. Это тестовые исключения Windows. **Assertion failure** появился в версии для второго релиза и даёт код `0xC0000420`. Игра завершится.
 3. Откройте `%LOCALAPPDATA%\LSEngine\CrashReports`. Найдите новую папку и передайте её целиком. В ней находятся `crash.dmp`, `session.log` и `report.json`. Значение `buildId` в отчёте совпадает с `build-info.json` рядом с `Play.cmd`.
 
 Повторный сбой создаёт ещё одну папку с новым идентификатором. При штатном выходе папка отчёта не появляется.

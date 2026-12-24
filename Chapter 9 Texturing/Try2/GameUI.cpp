@@ -303,6 +303,7 @@ std::unique_ptr<GameUI::Layout> GameUI::ParseLayout(const std::string& source) c
                     const bool knownAction = widget.action == "back" || widget.action == "exit" ||
                         widget.action == "orbit" || widget.action == "zoom" || widget.action == "language" ||
                         widget.action == "crash:access-violation" || widget.action == "crash:divide-by-zero" ||
+                        widget.action == "crash:assertion-failure" ||
                         (widget.action.starts_with("push:") && screens.contains(widget.action.substr(5)));
                     if (!knownAction)
                     {
@@ -557,6 +558,10 @@ void GameUI::Activate(const std::string& action)
     else if (action == "crash:divide-by-zero")
     {
         CrashReporter::TestDivideByZero();
+    }
+    else if (action == "crash:assertion-failure")
+    {
+        CrashReporter::TestAssertionFailure();
     }
 }
 

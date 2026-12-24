@@ -19,4 +19,5 @@ namespace CrashReporter
     void Record(std::string_view event, std::string_view detail = {}) noexcept;
     void TestAccessViolation() noexcept;
     void TestDivideByZero() noexcept;
+    void TestAssertionFailure() noexcept;
 }

@@ -299,3 +299,10 @@ __declspec(noinline) void CrashReporter::TestDivideByZero() noexcept
     RaiseException(EXCEPTION_INT_DIVIDE_BY_ZERO, EXCEPTION_NONCONTINUABLE, 0, nullptr);
     TerminateProcess(GetCurrentProcess(), EXCEPTION_INT_DIVIDE_BY_ZERO);
 }
+
+__declspec(noinline) void CrashReporter::TestAssertionFailure() noexcept
+{
+    Record("Test crash", "Assertion failure");
+    RaiseException(STATUS_ASSERTION_FAILURE, EXCEPTION_NONCONTINUABLE, 0, nullptr);
+    TerminateProcess(GetCurrentProcess(), STATUS_ASSERTION_FAILURE);
+}

@@ -133,6 +133,12 @@
               "action": "crash:divide-by-zero"
             },
             {
+              "id": "crashAssertionFailure",
+              "template": "menuButton",
+              "text": { "en": "Assertion failure", "ru": "Ошибка проверки условия" },
+              "action": "crash:assertion-failure"
+            },
+            {
               "id": "crashTestsBack",
               "template": "menuButton",
               "text": { "en": "Back", "ru": "Назад" },
