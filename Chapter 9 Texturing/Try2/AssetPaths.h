@@ -8,6 +8,7 @@ namespace AssetPaths
     std::string ToUtf8(const std::filesystem::path& value);
     // Engine installation: the directory with Shaders/Default.hlsl (and the sample project).
     std::filesystem::path EngineRoot();
+    std::filesystem::path EngineFontPath();
     // Asset root of the active project (see Project.h); EngineRoot() when no project is active.
     std::filesystem::path FindRoot();
     void SetProjectRoot(const std::filesystem::path& root);

@@ -1,0 +1,6 @@
+{
+  "formatVersion": 1,
+  "name": "Ball Field",
+  "startupScene": "Games/BallField/Scenes/BallField.json",
+  "textureSearchPaths": ["Assets/Textures", "Assets/Imported/Textures"]
+}

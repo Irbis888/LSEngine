@@ -4,6 +4,7 @@
 #include <iostream>
 #include <entt/entt.hpp>
 #include "Application.h"
+#include "CrashReporter.h"
 #include "FrameBenchmark.h"
 #include "ImGuiBridge.h"
 #include "ScriptSystem.h"
@@ -660,6 +661,7 @@ void TestApp::CheckBallfieldUISmoke()
         const auto description = SceneSerializer::ReadPrefab(prefab, "Button");
         require(description.uiButton && description.rectTransform && description.uiText &&
             description.uiButton->states[2].texture == button.states[2].texture, "UI prefab round trip failed");
+        const auto liveLayoutSize = SceneUI::Layout(registry, viewport).size();
         World restored;
         for (const auto& item : SceneSerializer::Read(AssetPaths::ToUtf8(scene)).entities)
         {
@@ -668,7 +670,8 @@ void TestApp::CheckBallfieldUISmoke()
                 SceneSerializer::CreateEntity(restored, mEngine->GetResources(), item);
             }
         }
-        require(SceneUI::Layout(restored.registry, viewport).size() == 4, "Saved Ballfield UI hierarchy did not reload");
+        require(SceneUI::Layout(restored.registry, viewport).size() == liveLayoutSize,
+            "Saved Ballfield UI hierarchy did not reload");
         std::filesystem::remove(prefab);
         std::filesystem::remove(scene);
         std::filesystem::remove(temporary);
@@ -825,6 +828,13 @@ namespace
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--build-info")
+    {
+        std::cout << CrashReporter::BuildInfoJson() << '\n';
+        return EXIT_SUCCESS;
+    }
+
+    CrashReporter::Session crashSession;
     bool quietErrors = false; // Hidden test runs report on stderr instead of a dialog.
     try
     {
@@ -849,6 +859,7 @@ int main(int argc, char** argv)
         else if (!options.project.empty()) project = Project::Open(options.project);
         else project = Project::OpenSample();
         Project::SetActive(project);
+        CrashReporter::Record("Project", project.name);
 
         std::string gameScene;
         std::string manifestScene;
@@ -928,16 +939,19 @@ int main(int argc, char** argv)
 
         const int code = theApp.Run();
         EditorPlayWindow::Shutdown(); // A running game window closes with the editor.
+        CrashReporter::Record("Application exit", std::to_string(code));
         return code;
     }
     catch (DxException& e)
     {
+        CrashReporter::Record("Direct3D startup error", AssetPaths::ToUtf8(e.ToString()));
         if (quietErrors) { std::cerr << "Startup D3D failure: HRESULT " << e.ErrorCode << std::endl; return EXIT_FAILURE; }
         MessageBox(nullptr, e.ToString().c_str(), L"HR Failed", MB_OK);
         return EXIT_FAILURE;
     }
     catch (const std::exception& e)
     {
+        CrashReporter::Record("Application error", e.what());
         std::cerr << e.what() << std::endl;
         if (quietErrors) return EXIT_FAILURE;
         MessageBoxA(nullptr, e.what(), "Startup failed", MB_OK | MB_ICONERROR);

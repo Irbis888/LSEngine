@@ -1,5 +1,6 @@
 #include "GameUI.h"
 #include "AssetPaths.h"
+#include "CrashReporter.h"
 #include "Engine.h"
 
 #include <WindowsX.h>
@@ -51,7 +52,7 @@ GameUI::GameUI(const std::filesystem::path& path, D3DRenderAdapter& renderer)
     mDrawContext = ImGui::CreateContext();
     ImGui::GetIO().IniFilename = nullptr;
     auto& fonts = *ImGui::GetIO().Fonts;
-    const auto fontPath = AssetPaths::EngineRoot() / "../../IMGUI_works/Assets/Fonts/Roboto-Medium.ttf";
+    const auto fontPath = AssetPaths::EngineFontPath();
     if (!std::filesystem::is_regular_file(fontPath) ||
         !fonts.AddFontFromFileTTF(AssetPaths::ToUtf8(fontPath).c_str(), 17.0f))
     {
@@ -301,6 +302,7 @@ std::unique_ptr<GameUI::Layout> GameUI::ParseLayout(const std::string& source) c
                     widget.action = widgetData.value("action", "");
                     const bool knownAction = widget.action == "back" || widget.action == "exit" ||
                         widget.action == "orbit" || widget.action == "zoom" || widget.action == "language" ||
+                        widget.action == "crash:access-violation" || widget.action == "crash:divide-by-zero" ||
                         (widget.action.starts_with("push:") && screens.contains(widget.action.substr(5)));
                     if (!knownAction)
                     {
@@ -504,6 +506,7 @@ void GameUI::SetLocale(std::string locale)
 
 void GameUI::Activate(const std::string& action)
 {
+    CrashReporter::Record("Game action", action);
     if (action.starts_with("push:"))
     {
         const auto nextId = action.substr(5);
@@ -546,6 +549,14 @@ void GameUI::Activate(const std::string& action)
     else if (action == "exit")
     {
         PostQuitMessage(0);
+    }
+    else if (action == "crash:access-violation")
+    {
+        CrashReporter::TestAccessViolation();
+    }
+    else if (action == "crash:divide-by-zero")
+    {
+        CrashReporter::TestDivideByZero();
     }
 }
 
