@@ -11,6 +11,10 @@
 
 // One interpreter per Engine. All methods must run on its creating thread.
 class ParticleSystem;
+namespace Navigation
+{
+    class NavigationSystem;
+}
 
 class ScriptRuntime
 {
@@ -49,6 +53,9 @@ public:
     void Bind(entt::registry& registry);
     void Unbind(); // Invalidates references even if ECS IDs are reused after swap.
     void SetParticles(ParticleSystem* particles);
+#if defined(LSENGINE_WITH_NAVIGATION)
+    void SetNavigation(Navigation::NavigationSystem* navigation);
+#endif
     void SetInput(const InputState& input, bool captured, bool allowEdges);
     void SetClick(std::optional<ViewportClick> click);
     void SetUiPublisher(std::function<void(std::string_view, std::string)> publisher);

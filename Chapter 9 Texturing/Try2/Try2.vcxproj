@@ -72,7 +72,14 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup>
     <IMGUI_WORKS>$(SolutionDir)..\..\IMGUI_works</IMGUI_WORKS>
+    <LSEnableNavigation Condition="'$(LSEnableNavigation)' == ''">false</LSEnableNavigation>
   </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(LSEnableNavigation)' == 'true'">
+    <ClCompile>
+      <PreprocessorDefinitions>LSENGINE_WITH_NAVIGATION=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>$(SolutionDir)..\..\external\recastnavigation\Recast\Include;$(SolutionDir)..\..\external\recastnavigation\Detour\Include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+  </ItemDefinitionGroup>
   <PropertyGroup Condition="'$(Platform)'=='x64'">
     <LibraryPath>$(ProjectDir)..\..\Libs;$(LibraryPath)</LibraryPath>
   </PropertyGroup>
@@ -167,6 +174,7 @@
     <ClCompile Include="CameraControllerSystem.cpp" />
     <ClCompile Include="Commons.cpp" />
     <ClCompile Include="D3DRenderAdapter.cpp" />
+    <ClCompile Include="D3DDebugGeometry.cpp" />
     <ClCompile Include="DemoScene.cpp" />
     <ClCompile Include="d3dUtils.cpp" />
     <ClCompile Include="Engine.cpp" />
@@ -368,6 +376,7 @@
     <Text Include="Shaders\VertexLitDepth.hlsl" />
     <Text Include="Shaders\Water.hlsl" />
     <Text Include="Shaders\Particle.hlsl" />
+    <Text Include="Shaders\NavigationDebug.hlsl" />
     <Text Include="Shaders\Sky.hlsl" />
     <Text Include="Shaders\SurfaceOutput.hlsli" />
     <Text Include="Shaders\Unlit.hlsl" />
@@ -443,5 +452,33 @@
     <ClInclude Include="$(IMGUI_WORKS)\src\Editor\MeshEditor.h"></ClInclude>
     <ClCompile Include="$(IMGUI_WORKS)\src\Editor\ThumbnailManager.cpp"></ClCompile>
     <ClInclude Include="$(IMGUI_WORKS)\src\Editor\ThumbnailManager.h"></ClInclude>
+  </ItemGroup>
+  <ItemGroup Condition="'$(LSEnableNavigation)' == 'true'">
+    <ClCompile Include="..\..\external\recastnavigation\Recast\Source\*.cpp" />
+    <ClCompile Include="..\..\external\recastnavigation\Detour\Source\*.cpp" />
+    <ClInclude Include="..\..\external\recastnavigation\Recast\Include\*.h" />
+    <ClInclude Include="..\..\external\recastnavigation\Detour\Include\*.h" />
+    <ClCompile Include="Navigation\NavigationTypes.cpp" />
+    <ClCompile Include="Navigation\NavigationGeometry.cpp" />
+    <ClCompile Include="Navigation\RecastBuilder.cpp" />
+    <ClCompile Include="Navigation\NavMeshAsset.cpp" />
+    <ClCompile Include="Navigation\NavigationSystem.cpp" />
+    <ClCompile Include="Navigation\NavigationDebugRenderer.cpp" />
+    <ClCompile Include="Navigation\NavigationScriptBindings.cpp" />
+    <ClCompile Include="$(IMGUI_WORKS)\src\Editor\NavigationPanel.cpp" />
+    <ClInclude Include="$(IMGUI_WORKS)\src\Editor\NavigationPanel.h" />
+    <ClInclude Include="Navigation\NavigationTypes.h" />
+    <ClInclude Include="Navigation\NavigationGeometry.h" />
+    <ClInclude Include="Navigation\RecastBuilder.h" />
+    <ClInclude Include="Navigation\NavMeshAsset.h" />
+    <ClInclude Include="Navigation\NavigationSystem.h" />
+    <ClInclude Include="Navigation\NavigationDebugRenderer.h" />
+    <ClInclude Include="Navigation\NavigationScriptBindings.h" />
+    <None Include="Navigation\README.md" />
+    <None Include="Scenes\NavigationDemo.json" />
+    <None Include="Scripts\NavigationAgent.lua" />
+    <None Include="Assets\Navigation\NavigationDemo.lsnavmesh" />
+    <None Include="..\..\external\recastnavigation\License.txt" />
+    <None Include="..\..\external\recastnavigation\UPSTREAM.md" />
   </ItemGroup>
 </Project>

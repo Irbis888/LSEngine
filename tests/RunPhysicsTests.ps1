@@ -42,6 +42,8 @@ $sceneCompilerArgs = @('/nologo', '/MD', '/std:c++20', '/permissive', '/EHsc', '
     "/Fo$output\", "/Fe$output\SceneLoadingTests.exe",
     (Join-Path $PSScriptRoot 'SceneLoadingTests.cpp'),
     (Join-Path $project 'SceneSerializer.cpp'), (Join-Path $project 'Terrain.cpp'), (Join-Path $project 'AssetPaths.cpp'),
+    (Join-Path $project 'AnimationSystem.cpp'), (Join-Path $project 'AnimationGraphResource.cpp'),
+    (Join-Path $project 'AnimationGraphPlayback.cpp'), (Join-Path $project 'SkeletalImport.cpp'),
     (Join-Path $project 'ResourceManager.cpp'), (Join-Path $project 'ImageIO.cpp'), (Join-Path $project 'JobSystem.cpp'),
     (Join-Path $repo 'Common\DDSTextureLoader.cpp'),
     '/link', (Join-Path $repo 'external\enkiTS\.build\x64\Release\enkiTS.lib'), 'd3d12.lib', 'dxgi.lib',

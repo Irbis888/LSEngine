@@ -20,11 +20,15 @@ if ($LASTEXITCODE -ne 0) { throw 'Lua library did not build.' }
 $engineSources = @('Engine.cpp', 'Project.cpp', 'AssetPaths.cpp', 'ScriptRuntime.cpp', 'ScriptSystem.cpp', 'SceneSerializer.cpp',
     'Terrain.cpp', 'TerrainSystem.cpp', 'D3DTerrain.cpp', 'D3DEditorViewport.cpp', 'D3DSurfaceMaterials.cpp', 'CameraControllerSystem.cpp',
     'PhysicsSystem.cpp', 'SceneFactory.cpp', 'DemoScene.cpp', 'ResourceManager.cpp', 'ImageIO.cpp', 'JobSystem.cpp',
-    'D3DRenderAdapter.cpp', 'd3dUtils.cpp', 'FrameRes.cpp', 'Commons.cpp') | ForEach-Object { Join-Path $project $_ }
+    'RenderSystem.cpp', 'ParticleSystem.cpp', 'AnimationSystem.cpp', 'AnimationGraphResource.cpp',
+    'AnimationGraphPlayback.cpp', 'AnimationDemoController.cpp', 'SkeletalImport.cpp',
+    'D3DRenderAdapter.cpp', 'd3dUtils.cpp', 'FrameRes.cpp', 'D3DDebugGeometry.cpp', 'Commons.cpp') | ForEach-Object { Join-Path $project $_ }
+$imguiSources = @('imgui.cpp', 'imgui_draw.cpp', 'imgui_tables.cpp', 'imgui_widgets.cpp') |
+    ForEach-Object { Join-Path $repo "IMGUI_works/ThirdParty/imgui/$_" }
 $compilerArgs = @('/nologo', '/MP4', '/std:c++20', '/permissive', '/EHsc', '/MDd', '/Od', '/Zi', '/W3', '/D_DEBUG', '/DUNICODE', '/D_UNICODE',
     "/I$project", "/I$(Join-Path $repo 'external/lua/lua-5.5.1/src')", "/I$(Join-Path $repo 'IMGUI_works\src')", "/I$(Join-Path $repo 'IMGUI_works/ThirdParty/imgui')", "/I$(Join-Path $repo 'external\enkiTS\src')", "/I$(Join-Path $repo 'Common')", "/I$(Join-Path $repo 'external\tracy\public')",
     "/Fo$output\", "/Fd$output\", "/Fe$output\MaterialInstanceTests.exe",
-    (Join-Path $PSScriptRoot 'MaterialInstanceTests.cpp')) + $engineSources + @(
+    (Join-Path $PSScriptRoot 'MaterialInstanceTests.cpp')) + $engineSources + $imguiSources + @(
     (Join-Path $repo 'Common\GameTimer.cpp'), (Join-Path $repo 'Common\DDSTextureLoader.cpp'), (Join-Path $repo 'Common\MathHelper.cpp'),
     (Join-Path $repo 'Chapter 9 Texturing\TexColumns\CustomBuffer.cpp'),
     '/link', (Join-Path $repo 'external/lua/.build/x64/Debug/Lua.lib'), (Join-Path $repo 'external\enkiTS\.build\x64\Debug\enkiTS.lib'), (Join-Path $repo 'Libs\assimp-vc143-mt.lib'), 'd3d12.lib', 'dxgi.lib', 'd3dcompiler.lib', 'user32.lib')

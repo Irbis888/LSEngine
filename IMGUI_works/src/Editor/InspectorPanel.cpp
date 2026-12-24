@@ -9,6 +9,10 @@
 #include <AssetPaths.h>
 #include <cmath>
 #include "TerrainPanel.h"
+#if defined(LSENGINE_WITH_NAVIGATION)
+#include "NavigationPanel.h"
+#include <Navigation/NavigationTypes.h>
+#endif
 #include "MaterialEditor.h"
 #include "TextureThumbnails.h"
 #include "EditorProject.h"
@@ -809,6 +813,12 @@ namespace
             OfferComponent<RigidbodyComponent>(registry, entity, filter, "Rigidbody");
             OfferComponent<ColliderComponent>(registry, entity, filter, "Collider");
             OfferComponent<TerrainComponent>(registry, entity, filter, "Terrain");
+#if defined(LSENGINE_WITH_NAVIGATION)
+            OfferComponent<Navigation::NavMeshRegionComponent>(registry, entity, filter, "Navigation Region");
+            OfferComponent<Navigation::NavMeshSourceComponent>(registry, entity, filter, "Navigation Source");
+            OfferComponent<Navigation::NavAgentComponent>(registry, entity, filter, "Navigation Agent");
+            OfferComponent<Navigation::NavMeshFollowerComponent>(registry, entity, filter, "Navigation Follower");
+#endif
             OfferComponent<AnimationComponent>(registry, entity, filter, "Animation");
             OfferComponent<ScriptComponent>(registry, entity, filter, "Lua Script");
             OfferComponent<ParticleEmitterComponent>(registry, entity, filter, "VuoksaSystem Particle Emitter");
@@ -982,6 +992,9 @@ static void DrawInspectorPanel(EditorContext& ctx)
     }
 
     Editor_DrawTerrainInspector(ctx,entity);
+#if defined(LSENGINE_WITH_NAVIGATION)
+    Editor_DrawNavigationInspector(ctx, entity);
+#endif
     if (!Editor_CanEditComponents())
     {
         ImGui::EndDisabled();

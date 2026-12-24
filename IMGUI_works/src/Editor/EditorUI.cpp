@@ -5,6 +5,9 @@
 #include "EditorSceneIO.h"
 #include "EditorProject.h"
 #include "EditorPlayWindow.h"
+#if defined(LSENGINE_WITH_NAVIGATION)
+#include "NavigationPanel.h"
+#endif
 #include <AssetPaths.h>
 #include <ResourceManager.h>
 #include <Engine.h>
@@ -232,6 +235,9 @@ static void DrawMainMenu(EditorContext& ctx)
         ImGui::MenuItem("Statistics", nullptr, &ctx.showStatistics);
         ImGui::SetItemTooltip("FPS, frame time, entity counts, collisions.");
         ImGui::MenuItem("Animation State Machine", nullptr, &ctx.showAnimationGraph);
+#if defined(LSENGINE_WITH_NAVIGATION)
+        ImGui::MenuItem("Navigation", nullptr, &ctx.showNavigation);
+#endif
 
         ImGui::MenuItem("Legend / Help", nullptr, &ctx.showLegend);
         ImGui::SetItemTooltip("Controls, abbreviations, and file paths.");
@@ -499,6 +505,12 @@ void Editor_RenderUI(const FrameContext& context)
     {
         Editor_DrawStatistics(ctx, context);
     }
+#if defined(LSENGINE_WITH_NAVIGATION)
+    if (ctx.showNavigation)
+    {
+        Editor_DrawNavigation(ctx);
+    }
+#endif
     if (ctx.showLegend)
     {
         Editor_DrawLegend(ctx);

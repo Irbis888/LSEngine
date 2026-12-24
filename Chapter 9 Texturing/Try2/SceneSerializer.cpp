@@ -754,6 +754,160 @@ namespace
         collider.friction = value.value("friction", 0.5f);
         return collider;
     }
+
+#if defined(LSENGINE_WITH_NAVIGATION)
+    json NavigationCostsToJson(const Navigation::AreaCosts& costs)
+    {
+        json value = json::array();
+        for (const float cost : costs)
+        {
+            value.push_back(cost);
+        }
+        return value;
+    }
+
+    Navigation::AreaCosts NavigationCostsFromJson(const json& value, const char* field)
+    {
+        Navigation::AreaCosts costs = Navigation::DefaultAreaCosts();
+        if (!value.contains(field))
+        {
+            return costs;
+        }
+        const auto& serialized = value.at(field);
+        if (!serialized.is_array() || serialized.size() != Navigation::AreaCount)
+        {
+            throw std::runtime_error(std::string(field) + " must contain 16 area costs");
+        }
+        for (size_t index = 0; index < costs.size(); ++index)
+        {
+            costs[index] = serialized.at(index).get<float>();
+        }
+        return costs;
+    }
+
+    json NavigationRegionToJson(const Navigation::NavMeshRegionComponent& region)
+    {
+        return json{
+            { "boundsMin", Vec3ToJson(region.boundsMin) }, { "boundsMax", Vec3ToJson(region.boundsMax) },
+            { "cellSize", region.cellSize }, { "cellHeight", region.cellHeight }, { "tileSize", region.tileSize },
+            { "agentRadius", region.agentRadius }, { "agentHeight", region.agentHeight },
+            { "agentMaxClimb", region.agentMaxClimb }, { "agentMaxSlope", region.agentMaxSlope },
+            { "regionMinSize", region.regionMinSize }, { "regionMergeSize", region.regionMergeSize },
+            { "edgeMaxLength", region.edgeMaxLength }, { "edgeMaxError", region.edgeMaxError },
+            { "verticesPerPolygon", region.verticesPerPolygon },
+            { "detailSampleDistance", region.detailSampleDistance },
+            { "detailSampleMaxError", region.detailSampleMaxError },
+            { "queryNodePoolSize", region.queryNodePoolSize }, { "assetPath", region.assetPath },
+            { "areaCosts", NavigationCostsToJson(region.areaCosts) }, { "revision", region.revision }
+        };
+    }
+
+    Navigation::NavMeshRegionComponent NavigationRegionFromJson(const json& value)
+    {
+        Navigation::NavMeshRegionComponent region;
+        region.boundsMin = JsonToVec3(value.value("boundsMin", json::array()), region.boundsMin);
+        region.boundsMax = JsonToVec3(value.value("boundsMax", json::array()), region.boundsMax);
+        region.cellSize = value.value("cellSize", region.cellSize);
+        region.cellHeight = value.value("cellHeight", region.cellHeight);
+        region.tileSize = value.value("tileSize", region.tileSize);
+        region.agentRadius = value.value("agentRadius", region.agentRadius);
+        region.agentHeight = value.value("agentHeight", region.agentHeight);
+        region.agentMaxClimb = value.value("agentMaxClimb", region.agentMaxClimb);
+        region.agentMaxSlope = value.value("agentMaxSlope", region.agentMaxSlope);
+        region.regionMinSize = value.value("regionMinSize", region.regionMinSize);
+        region.regionMergeSize = value.value("regionMergeSize", region.regionMergeSize);
+        region.edgeMaxLength = value.value("edgeMaxLength", region.edgeMaxLength);
+        region.edgeMaxError = value.value("edgeMaxError", region.edgeMaxError);
+        region.verticesPerPolygon = value.value("verticesPerPolygon", region.verticesPerPolygon);
+        region.detailSampleDistance = value.value("detailSampleDistance", region.detailSampleDistance);
+        region.detailSampleMaxError = value.value("detailSampleMaxError", region.detailSampleMaxError);
+        region.queryNodePoolSize = value.value("queryNodePoolSize", region.queryNodePoolSize);
+        region.assetPath = value.value("assetPath", region.assetPath);
+        region.areaCosts = NavigationCostsFromJson(value, "areaCosts");
+        region.revision = value.value("revision", region.revision);
+        std::string error;
+        if (!Navigation::Validate(region, error))
+        {
+            throw std::runtime_error(error);
+        }
+        return region;
+    }
+
+    json NavigationSourceToJson(const Navigation::NavMeshSourceComponent& source)
+    {
+        return json{{ "included", source.included }, { "area", static_cast<uint8_t>(source.area) }};
+    }
+
+    Navigation::NavMeshSourceComponent NavigationSourceFromJson(const json& value)
+    {
+        Navigation::NavMeshSourceComponent source;
+        source.included = value.value("included", true);
+        const uint32_t area = value.value("area", static_cast<uint32_t>(Navigation::Area::Walkable));
+        if (area == 0 || area >= Navigation::AreaCount)
+        {
+            throw std::runtime_error("Navigation source area must be in [1, 15]");
+        }
+        source.area = static_cast<Navigation::Area>(area);
+        return source;
+    }
+
+    json NavigationAgentToJson(const Navigation::NavAgentComponent& agent)
+    {
+        return json{
+            { "radius", agent.radius }, { "height", agent.height }, { "destination", Vec3ToJson(agent.destination) },
+            { "hasDestination", agent.hasDestination }, { "allowedAreas", agent.allowedAreas },
+            { "areaCosts", NavigationCostsToJson(agent.areaCosts) }, { "searchExtents", Vec3ToJson(agent.searchExtents) },
+            { "maxPathPolygons", agent.maxPathPolygons }, { "maxStraightPathPoints", agent.maxStraightPathPoints }
+        };
+    }
+
+    Navigation::NavAgentComponent NavigationAgentFromJson(const json& value)
+    {
+        Navigation::NavAgentComponent agent;
+        agent.radius = value.value("radius", agent.radius);
+        agent.height = value.value("height", agent.height);
+        agent.destination = JsonToVec3(value.value("destination", json::array()), agent.destination);
+        agent.hasDestination = value.value("hasDestination", false);
+        agent.allowedAreas = value.value("allowedAreas", agent.allowedAreas);
+        agent.areaCosts = NavigationCostsFromJson(value, "areaCosts");
+        agent.searchExtents = JsonToVec3(value.value("searchExtents", json::array()), agent.searchExtents);
+        agent.maxPathPolygons = value.value("maxPathPolygons", agent.maxPathPolygons);
+        agent.maxStraightPathPoints = value.value("maxStraightPathPoints", agent.maxStraightPathPoints);
+        std::string error;
+        if (!Navigation::Validate(agent, error))
+        {
+            throw std::runtime_error(error);
+        }
+        return agent;
+    }
+
+    json NavigationFollowerToJson(const Navigation::NavMeshFollowerComponent& follower)
+    {
+        return json{
+            { "enabled", follower.enabled }, { "speed", follower.speed }, { "acceleration", follower.acceleration },
+            { "stoppingDistance", follower.stoppingDistance }, { "waypointTolerance", follower.waypointTolerance },
+            { "turnSpeed", follower.turnSpeed }, { "turnTolerance", follower.turnTolerance }
+        };
+    }
+
+    Navigation::NavMeshFollowerComponent NavigationFollowerFromJson(const json& value)
+    {
+        Navigation::NavMeshFollowerComponent follower;
+        follower.enabled = value.value("enabled", true);
+        follower.speed = value.value("speed", follower.speed);
+        follower.acceleration = value.value("acceleration", follower.acceleration);
+        follower.stoppingDistance = value.value("stoppingDistance", follower.stoppingDistance);
+        follower.waypointTolerance = value.value("waypointTolerance", follower.waypointTolerance);
+        follower.turnSpeed = value.value("turnSpeed", follower.turnSpeed);
+        follower.turnTolerance = value.value("turnTolerance", follower.turnTolerance);
+        std::string error;
+        if (!Navigation::Validate(follower, error))
+        {
+            throw std::runtime_error(error);
+        }
+        return follower;
+    }
+#endif
 }
 
 namespace
@@ -1006,6 +1160,15 @@ namespace
     SceneSerializer::EntityDescription ReadEntity(const json& value, const std::string& defaultTag)
     {
         if (!value.is_object()) throw std::runtime_error("Entity must be an object");
+#if !defined(LSENGINE_WITH_NAVIGATION)
+        for (const char* field : { "navMeshRegion", "navMeshSource", "navAgent", "navMeshFollower" })
+        {
+            if (value.contains(field))
+            {
+                throw std::runtime_error("Scene requires LSEnableNavigation=true");
+            }
+        }
+#endif
         SceneSerializer::EntityDescription entity;
         entity.tag = value.value("tag", defaultTag);
         entity.transform = JsonToTransform(value.value("transform", json::object()));
@@ -1067,6 +1230,24 @@ namespace
             entity.terrain=Terrain::FromJson(value.at("terrain"));
             if(!Terrain::ValidTransform(entity.transform))throw std::runtime_error("Terrain requires translation and positive scale; rotation is unsupported");
         }
+#if defined(LSENGINE_WITH_NAVIGATION)
+        if (value.contains("navMeshRegion"))
+        {
+            entity.navigationRegion = NavigationRegionFromJson(value.at("navMeshRegion"));
+        }
+        if (value.contains("navMeshSource"))
+        {
+            entity.navigationSource = NavigationSourceFromJson(value.at("navMeshSource"));
+        }
+        if (value.contains("navAgent"))
+        {
+            entity.navigationAgent = NavigationAgentFromJson(value.at("navAgent"));
+        }
+        if (value.contains("navMeshFollower"))
+        {
+            entity.navigationFollower = NavigationFollowerFromJson(value.at("navMeshFollower"));
+        }
+#endif
         return entity;
     }
 }
@@ -1169,6 +1350,24 @@ namespace
         {
             serializedEntity["terrain"] = TerrainToJson(*terrain, root);
         }
+#if defined(LSENGINE_WITH_NAVIGATION)
+        if (const auto* region = registry.try_get<Navigation::NavMeshRegionComponent>(entity))
+        {
+            serializedEntity["navMeshRegion"] = NavigationRegionToJson(*region);
+        }
+        if (const auto* source = registry.try_get<Navigation::NavMeshSourceComponent>(entity))
+        {
+            serializedEntity["navMeshSource"] = NavigationSourceToJson(*source);
+        }
+        if (const auto* agent = registry.try_get<Navigation::NavAgentComponent>(entity))
+        {
+            serializedEntity["navAgent"] = NavigationAgentToJson(*agent);
+        }
+        if (const auto* follower = registry.try_get<Navigation::NavMeshFollowerComponent>(entity))
+        {
+            serializedEntity["navMeshFollower"] = NavigationFollowerToJson(*follower);
+        }
+#endif
 
         return serializedEntity;
     }
@@ -1401,6 +1600,24 @@ void SceneSerializer::Instantiate(entt::registry& registry, entt::entity entity,
         registry.emplace<ParticleEmitterComponent>(entity, *description.particleEmitter);
     }
     if (description.terrain) registry.emplace<TerrainComponent>(entity, *description.terrain);
+#if defined(LSENGINE_WITH_NAVIGATION)
+    if (description.navigationRegion)
+    {
+        registry.emplace<Navigation::NavMeshRegionComponent>(entity, *description.navigationRegion);
+    }
+    if (description.navigationSource)
+    {
+        registry.emplace<Navigation::NavMeshSourceComponent>(entity, *description.navigationSource);
+    }
+    if (description.navigationAgent)
+    {
+        registry.emplace<Navigation::NavAgentComponent>(entity, *description.navigationAgent);
+    }
+    if (description.navigationFollower)
+    {
+        registry.emplace<Navigation::NavMeshFollowerComponent>(entity, *description.navigationFollower);
+    }
+#endif
 }
 
 void SceneSerializer::CreateEntity(World& world, ResourceManager& resources, const EntityDescription& description)

@@ -8,6 +8,8 @@
 #include <chrono>
 #include <thread>
 #include <cstdlib>
+#include <iomanip>
+#include <sstream>
 
 // Only editor input/physics policy is stubbed; the test uses real Engine,
 // SceneSerializer, ResourceManager, JobSystem, RenderSystem and D3D12.
@@ -51,6 +53,29 @@ void RunSceneSwitchStreamingTests(const std::filesystem::path& repo, const std::
             { "camera", { { "fov", 1.0 }, { "nearZ", 0.1 }, { "farZ", 1500 } } } }
     }) } };
     std::ofstream(startup / "Scenes/DemoScene.json") << scene.dump();
+    const auto streamingPath = startup / "Scenes/TextureStreaming1000.json";
+    json streamingScene = json::parse(std::ifstream(
+        repo / "Chapter 9 Texturing/Try2/Scenes/TextureStreaming1000.json"));
+    size_t streamingTextureCount = 0;
+    for (auto& entity : streamingScene["entities"])
+    {
+        auto mesh = entity.find("mesh");
+        if (mesh == entity.end())
+        {
+            continue;
+        }
+        auto material = mesh->find("material");
+        if (material == mesh->end() || !material->contains("albedo"))
+        {
+            continue;
+        }
+        std::ostringstream texturePath;
+        texturePath << "StreamingStress/texture_" << std::setw(4) << std::setfill('0')
+            << streamingTextureCount++ << ".dds";
+        (*material)["albedo"] = texturePath.str();
+    }
+    Check(streamingTextureCount == 1000, "Texture stress fixture does not contain 1000 materials");
+    std::ofstream(streamingPath) << streamingScene.dump();
     const HINSTANCE instance = GetModuleHandle(nullptr);
     WNDCLASS wc = {}; wc.hInstance = instance; wc.lpfnWndProc = DefWindowProc; wc.lpszClassName = L"SceneSwitchStreamingTest";
     Check(RegisterClass(&wc) != 0, "Could not register scene switch window");
@@ -97,7 +122,7 @@ void RunSceneSwitchStreamingTests(const std::filesystem::path& repo, const std::
             "Async startup scene did not finish");
         std::string error;
         const auto requestStart = std::chrono::steady_clock::now();
-        Check(engine.LoadScene((repo / "Chapter 9 Texturing/Try2/Scenes/TextureStreaming1000.json").string(), error), "Scene request rejected");
+        Check(engine.LoadScene(streamingPath.string(), error), "Scene request rejected");
         const double requestMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - requestStart).count();
         Check(requestMs < 50.0, "Scene request still performs blocking parsing/publication");
         Check(engine.IsSceneLoading() && Meshes(engine.GetRegistry()) == 1, "Scene request immediately discarded the rendered scene");
@@ -105,6 +130,7 @@ void RunSceneSwitchStreamingTests(const std::filesystem::path& repo, const std::
         Check(!engine.LoadScene("missing.json", error), "Concurrent scene requests were accepted");
         size_t previousCreated = 0, frames = 0;
         bool sawPlaceholder = false, sawPartialTextures = false;
+        bool requestedAllTextures = false;
         double maxPublicationMs = 0, maxFrameMs = 0, objectsReadyMs = 0;
         const auto deadline = std::chrono::steady_clock::now() + 45s;
         while (std::chrono::steady_clock::now() < deadline)
@@ -123,6 +149,21 @@ void RunSceneSwitchStreamingTests(const std::filesystem::path& repo, const std::
             if (progress.created)
                 Check(!engine.GetRegistry().view<CameraComponent>().empty(), "Progressive scene has no camera");
             engine.Draw(context);
+            if (!engine.IsSceneLoading() && !requestedAllTextures)
+            {
+                // Frustum culling can leave off-screen materials unrequested in a small test viewport.
+                // Queue every material explicitly so this remains a 1000-texture streaming stress test.
+                for (auto entity : engine.GetRegistry().view<MeshComponent>())
+                {
+                    const MeshID id = engine.GetRegistry().get<MeshComponent>(entity).meshID;
+                    const auto& mesh = engine.GetResources().GetMesh(id);
+                    for (const auto& submesh : mesh.submeshes)
+                    {
+                        (void)renderer.GetOrLoadMaterial(submesh.material);
+                    }
+                }
+                requestedAllTextures = true;
+            }
             const auto stats = engine.GetResources().GetTextureProgress();
             sawPartialTextures |= stats.total > 1 && stats.ready > 1 && stats.ready < stats.total;
             const int checker = renderer.mTextures.at(std::to_string(engine.GetResources().GetPlaceholderTexture()))->alternateSrvIndex;
@@ -147,6 +188,13 @@ void RunSceneSwitchStreamingTests(const std::filesystem::path& repo, const std::
             std::this_thread::sleep_for(1ms);
         }
         const auto stats = engine.GetResources().GetTextureProgress();
+        if (engine.IsSceneLoading() || Meshes(engine.GetRegistry()) != 1000 || stats.ready != 1001 || stats.failed != 0)
+        {
+            std::cerr << "Scene streaming timeout: loading=" << engine.IsSceneLoading()
+                << " meshes=" << Meshes(engine.GetRegistry()) << " textures=" << stats.ready << '/' << stats.total
+                << " failed=" << stats.failed << " gpu_meshes=" << renderer.mGeometries.size()
+                << " benchmark_complete=" << TextureBenchmark::completed << '\n';
+        }
         Check(!engine.IsSceneLoading() && Meshes(engine.GetRegistry()) == 1000 && stats.ready == 1001 && stats.failed == 0,
             "1000-texture scene did not finish streaming");
         Check(sawPlaceholder && sawPartialTextures && frames > 1,
@@ -207,7 +255,7 @@ void RunSceneSwitchStreamingTests(const std::filesystem::path& repo, const std::
                     message->pDescription);
             }
         // Shutdown also drains a scene parser with no publications yet.
-        Check(engine.LoadScene((repo / "Chapter 9 Texturing/Try2/Scenes/TextureStreaming1000.json").string(), error), "Shutdown scene request rejected");
+        Check(engine.LoadScene(streamingPath.string(), error), "Shutdown scene request rejected");
         engine.Shutdown();
         std::cout << "PASS: real Engine scene switch, 1000 DDS textures, placeholder draws, " << frames
             << " rendered frames; request_ms=" << requestMs << " objects_ready_ms=" << objectsReadyMs

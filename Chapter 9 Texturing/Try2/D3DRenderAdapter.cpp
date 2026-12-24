@@ -436,6 +436,7 @@ void D3DRenderAdapter::BeginFrame()
     mCurrentObjectCBIndex = 0;
     mNextMaterialCBIndex = 0;
     mNextParticleVertex = 0;
+    mNextDebugVertex = 0;
     
     ZoneScopedN("BeginFrame");
     // If GPU has not finished processing commands up to this fence, wait
