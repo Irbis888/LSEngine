@@ -8,6 +8,7 @@
 #include "ScriptComponent.h"
 #include "ParticleSystem.h"
 #include "Terrain.h"
+#include "SceneUI.h"
 #include <filesystem>
 
 class SceneSerializer
@@ -42,13 +43,19 @@ public:
         std::optional<ParticleEmitterComponent> particleEmitter;
         std::optional<AnimationSettings> animation;
         std::optional<TerrainComponent> terrain;
+        std::optional<CanvasComponent> canvas;
+        std::optional<RectTransformComponent> rectTransform;
+        std::optional<UIImageComponent> uiImage;
+        std::optional<UITextComponent> uiText;
+        std::optional<UIButtonComponent> uiButton;
+        std::string runtimeResourceKey;
     };
     struct SceneData { std::vector<EntityDescription> entities; };
 
     // CPU-only file reading, JSON parsing and validation, safe inside a job.
     static MeshID RequestMesh(ResourceManager& resources, const MeshDescription& mesh);
     static MaterialDesc ReadMaterialAsset(const std::filesystem::path& file);
-    static SceneData Read(const std::string& path);
+    static SceneData Read(const std::string& path, bool cacheRuntimeResources = false);
     // One entity object in the scene-entity format (tag defaults to defaultTag). CPU-only.
     static void SavePrefab(const entt::registry& registry, entt::entity entity,
         const std::filesystem::path& file, const std::filesystem::path& assetRoot);

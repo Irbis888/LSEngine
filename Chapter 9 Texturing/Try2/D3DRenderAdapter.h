@@ -121,7 +121,7 @@ public:
     void EndGpuRegion() override;
 
     Dx12ImGuiBindings GetImGuiBindings() const;
-    std::optional<glm::vec2> ProjectScenePoint(glm::vec3 position) const;
+    std::optional<glm::vec2> ProjectScenePoint(glm::vec3 position) const override;
 
 private:
     friend class EditorValidation;

@@ -145,7 +145,21 @@ int Application::Run()
                 const bool pointerAvailable = !mMinimized && !mResizing && GetForegroundWindow() == mhMainWnd &&
                     GetCursorPos(&cursor) && GetAncestor(WindowFromPoint(cursor), GA_ROOT) == mhMainWnd &&
                     ScreenToClient(mhMainWnd, &cursor);
-                if (pointerAvailable)
+                bool sceneUIBlocked = false;
+                if (mEngine && !editorVisible)
+                {
+                    // Route scene UI and the 3D pointer using the same client-space sample.
+                    const glm::vec2 point = pointerAvailable ? glm::vec2(cursor.x, cursor.y) : glm::vec2(-1.0f);
+                    const bool blocked = mSceneUIPointer.Update(*mEngine, glm::vec2(mClientWidth, mClientHeight), point,
+                        false, false, mSceneUIPointer.Captured());
+                    sceneUIBlocked = blocked || mSceneUIConsumed;
+                    if (sceneUIBlocked)
+                    {
+                        mFrameContext.input = {};
+                    }
+                    mSceneUIConsumed = false;
+                }
+                if (pointerAvailable && !sceneUIBlocked)
                 {
                     if (editorVisible)
                     {
@@ -165,7 +179,7 @@ int Application::Run()
                         mFrameContext.click = ViewportClick{*viewport.sceneClick, aspectRatio};
                     }
                 }
-                else if (mFrameContext.input.mouseButtonsPressed[0] && mClientWidth > 0 && mClientHeight > 0)
+                else if (!sceneUIBlocked && mFrameContext.input.mouseButtonsPressed[0] && mClientWidth > 0 && mClientHeight > 0)
                 {
                     const glm::vec2 size(mClientWidth, mClientHeight);
                     const glm::vec2 point(mFrameContext.input.mouseX, mFrameContext.input.mouseY);
@@ -240,6 +254,49 @@ void Application::OnResize()
 		return;
 	mRenderAdapter->OnResize(mClientWidth, mClientHeight);
 	ImGuiBridge::OnResize();
+}
+
+bool Application::RouteSceneUI(HWND window, UINT message, LPARAM coordinates)
+{
+    if (!mEngine || ImGuiBridge::IsVisible())
+    {
+        return false;
+    }
+    if (message == WM_KILLFOCUS || message == WM_CAPTURECHANGED || message == WM_CANCELMODE)
+    {
+        mSceneUIPointer.Cancel(*mEngine);
+        return false;
+    }
+    if (message != WM_LBUTTONDOWN && message != WM_LBUTTONUP && message != WM_MOUSEMOVE)
+    {
+        return false;
+    }
+    const glm::vec2 point(GET_X_LPARAM(coordinates), GET_Y_LPARAM(coordinates));
+    const bool down = message == WM_LBUTTONDOWN;
+    const bool up = message == WM_LBUTTONUP;
+    const bool captured = mSceneUIPointer.Captured();
+    const bool blocked = mSceneUIPointer.Update(*mEngine, glm::vec2(mClientWidth, mClientHeight), point,
+        down, up, down || (captured && !up));
+    if (down && blocked)
+    {
+        SetCapture(window);
+        mInput.mouseButtons[0] = false;
+        mInput.mouseButtonsPressed[0] = false;
+        mSceneUIConsumed = true;
+        return true;
+    }
+    if (up && captured)
+    {
+        if (GetCapture() == window)
+        {
+            ReleaseCapture();
+        }
+        mInput.mouseButtons[0] = false;
+        mInput.mouseButtonsReleased[0] = false;
+        mSceneUIConsumed = true;
+        return true;
+    }
+    return false;
 }
 
 LRESULT Application::MsgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)

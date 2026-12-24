@@ -33,18 +33,26 @@ struct ScriptSystem::HotReloadScan
 ScriptSystem::ScriptSystem(std::filesystem::path root) : mRuntime(std::move(root)) {}
 ScriptSystem::~ScriptSystem() { EndPlay(); Disconnect(); mRuntime.Unbind(); }
 void ScriptSystem::Disconnect() { mRemoval.release(); }
-void ScriptSystem::Bind(entt::registry& registry)
+void ScriptSystem::PrepareRegistry(entt::registry& registry)
 {
-    Disconnect();
-    mRegistry = &registry;
-    mLastErrors.clear();
-    mRuntime.Bind(registry);
     // EnTT removes pools in reverse creation order. Create every component
     // exposed to Lua before ScriptComponent, so even registry.destroy/clear
     // runs OnDestroy while Tag/Transform/Rigidbody data are still available.
     registry.storage<TagComponent>();
     registry.storage<TransformComponent>();
     registry.storage<RigidbodyComponent>();
+    registry.storage<RectTransformComponent>();
+    registry.storage<UIImageComponent>();
+    registry.storage<UITextComponent>();
+    registry.storage<UIButtonComponent>();
+}
+void ScriptSystem::Bind(entt::registry& registry)
+{
+    Disconnect();
+    mRegistry = &registry;
+    mLastErrors.clear();
+    mRuntime.Bind(registry);
+    PrepareRegistry(registry);
     mRemoval = registry.on_destroy<ScriptComponent>().connect<&ScriptSystem::RemoveInstance>(*this);
     mReady = false;
 }

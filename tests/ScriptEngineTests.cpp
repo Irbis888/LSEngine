@@ -486,6 +486,44 @@ elseif self.n==3 then assert(self.a:GetScale().x==2); self.a:Destroy() end end})
             Check(engine.LoadScene("Scenes/LuaDemo.json", error), "Play scene switch was rejected"); waitScene();
             Check(engine.IsPlaying() && !engine.GetScripts().GetRuntime().Valid(oldSceneRef), "Scene swap retained old instances/references");
             Check(engine.GetScripts().GetStatus(Find(reg,"SpinnerSlow")) == "Running", "New scene scripts did not start after complete publication");
+            // Exercise the runtime request from the same UI event API used by BallField.
+            Write(assets / "Scenes/InvalidScene.json", "{\"notAValidScene\":true}");
+            Write(assets / "Scripts/SceneRequest.lua", R"(return {OnEvent=function(self,name)
+if name ~= 'OnClick' then return end
+local ok, message = Scene.Load('Scenes/DoesNotExist.json')
+assert(not ok and type(message) == 'string')
+ok, message = Scene.Load('../Outside.json')
+assert(not ok and type(message) == 'string')
+local position = self.entity:GetPosition()
+local target = position.x == 0 and 'Scenes/InvalidScene.json' or 'Scenes/LuaDemo.json'
+assert(Scene.Load(target))
+assert(self.entity:IsValid())
+assert(not Scene.Load('Scenes/LuaDemo.json'))
+self.entity:SetPosition(Vec3(position.x+1,0,0))
+end})");
+            const auto requestEntity = Add(engine, "SceneRequest", "SceneRequest.lua");
+            reg.emplace<UIButtonComponent>(requestEntity);
+            frame();
+            auto& runtime = engine.GetScripts().GetRuntime();
+            const auto requestReference = runtime.Reference(requestEntity);
+            const auto originalGeneration = engine.GetSceneGeneration();
+            runtime.QueueUiClick(requestEntity);
+            frame();
+            Check(engine.IsSceneLoading() && runtime.Valid(requestReference) &&
+                reg.get<TransformComponent>(requestEntity).position.x == 1, "Scene.Load destroyed its own Lua callback");
+            const auto invalidDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+            while (engine.IsSceneLoading() && std::chrono::steady_clock::now() < invalidDeadline)
+            {
+                frame();
+            }
+            Check(!engine.IsSceneLoading() && !engine.GetSceneLoadProgress().error.empty() && engine.IsPlaying() &&
+                engine.GetSceneGeneration() == originalGeneration && runtime.Valid(requestReference),
+                "Invalid scene replaced the current Play world");
+            runtime.QueueUiClick(requestEntity);
+            frame();
+            waitScene();
+            Check(engine.GetSceneGeneration() == originalGeneration + 1 && !runtime.Valid(requestReference) && engine.IsPlaying() &&
+                engine.GetScripts().GetStatus(Find(reg, "SpinnerSlow")) == "Running", "Deferred Lua scene switch failed");
             engine.EndPlay();
             // Stop while another asynchronous scene read/publication is active.
             Check(engine.LoadScene("Scenes/LuaDemo.json", error), "Async restore fixture rejected");

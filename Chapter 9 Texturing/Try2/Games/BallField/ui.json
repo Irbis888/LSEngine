@@ -1,4 +1,5 @@
 {
+  "locales": ["en", "ru"],
   "bindings": [
     "blueScore",
     "redScore",

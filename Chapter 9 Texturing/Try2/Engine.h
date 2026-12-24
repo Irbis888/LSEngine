@@ -119,6 +119,7 @@ public:
 	bool SaveScene(const std::string& path, std::string& outError, bool keepRuntimeMeshIds = false,
         size_t* runtimeOnlyMeshes = nullptr, bool portableOnly = false);
 	bool LoadScene(const std::string& path, std::string& outError);
+    bool LoadRuntimeScene(const std::string& path, std::string& outError);
     // File of the last completely loaded scene; Play snapshot restores do not change it.
     const std::string& GetScenePath() const { return mScenePath; }
     // After "Save As": later saves of the current scene go to the new file.
@@ -141,6 +142,7 @@ private:
     std::string mMaterialReloadNotice;
     uint64_t mMaterialReloadCount = 0;
     std::string mScenePath;
+    std::optional<std::string> mPlayScenePath;
     SceneLoadProgress mSceneProgress;
     SceneLoadingBudget mSceneLoadingBudget;
 };

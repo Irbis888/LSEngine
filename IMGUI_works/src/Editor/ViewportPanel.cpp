@@ -1,9 +1,11 @@
 #include "EditorContext.h"
 #include <Engine.h>
+#include <SceneUI.h>
 #include <imgui.h>
 #include <ImGuizmo.h>
 #include <Windows.h>
 #include <algorithm>
+#include "ImGuiBridge.h"
 
 void Editor_DrawViewport(EditorContext& context)
 {
@@ -19,7 +21,8 @@ void Editor_DrawViewport(EditorContext& context)
         context.engine->IsAnimationDemoUsingScript();
     const bool gizmoEnabled = !clickToMove && context.showViewport && Editor_CanEditComponents() &&
         context.registry && context.selected != entt::null && context.registry->valid(context.selected) &&
-        context.registry->all_of<TransformComponent>(context.selected) && !ImGui::GetIO().AppFocusLost;
+        context.registry->all_of<TransformComponent>(context.selected) &&
+        !context.registry->all_of<RectTransformComponent>(context.selected) && !ImGui::GetIO().AppFocusLost;
     ImGuizmo::Enable(gizmoEnabled);
     if (!context.showViewport || !context.engine)
     {
@@ -77,6 +80,7 @@ void Editor_DrawViewport(EditorContext& context)
     }
     ImGui::GetWindowDrawList()->PushClipRect(viewport.imageMinimum, viewport.imageMaximum, true);
     Editor_DrawSceneGuides();
+    ImGuiBridge::DrawSceneUI(viewport.imageMinimum.x, viewport.imageMinimum.y, imageSize.x, imageSize.y);
     Editor_RenderGizmo();
     ImGui::GetWindowDrawList()->PopClipRect();
 

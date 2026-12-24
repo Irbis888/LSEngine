@@ -927,6 +927,21 @@ MeshID ResourceManager::CreatePrimitive(std::shared_ptr<const MeshGeometry> geom
     return CreateMesh(std::move(mesh));
 }
 
+MeshID ResourceManager::LoadRuntimeScenePrimitive(const std::string& key, const std::string& primitive,
+    const MaterialDesc& desc, uint32_t slices, uint32_t stacks)
+{
+    const auto cacheKey = "runtime-scene:" + key;
+    if (const auto cached = mMeshAssets.find(cacheKey); cached != mMeshAssets.end())
+    {
+        return cached->second;
+    }
+    const auto material = LoadRuntimeSceneMaterial(key, desc);
+    const auto mesh = primitive == "sphere" ? CreateSphere(material, slices, stacks) :
+        (primitive == "plane" ? CreatePlane(material) : CreateCube(material));
+    mMeshAssets.emplace(cacheKey, mesh);
+    return mesh;
+}
+
 MeshID ResourceManager::CreatePlane(MaterialID material)
 {
     if (mPlaneGeometry) return CreatePrimitive(mPlaneGeometry, material);
@@ -1282,6 +1297,17 @@ MaterialID ResourceManager::CreateTexturedMaterial(const MaterialDesc& desc)
         mMaterialInstances[id] = MaterialInstanceSource{built.parent, desc};
     }
     return id;
+}
+
+MaterialID ResourceManager::LoadRuntimeSceneMaterial(const std::string& key, const MaterialDesc& desc)
+{
+    if (const auto cached = mRuntimeSceneMaterials.find(key); cached != mRuntimeSceneMaterials.end())
+    {
+        return cached->second;
+    }
+    const auto material = CreateTexturedMaterial(desc);
+    mRuntimeSceneMaterials.emplace(key, material);
+    return material;
 }
 
 void ResourceManager::UpdateTexturedMaterial(MaterialID id, const MaterialDesc& desc)

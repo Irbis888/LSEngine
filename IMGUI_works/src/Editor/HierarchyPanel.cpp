@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <Terrain.h>
+#include <SceneUI.h>
 
 static std::string EntityLabel(entt::registry& reg, entt::entity entity)
 {
@@ -97,6 +98,54 @@ static void DrawHierarchyPanel(EditorContext& ctx)
     }
     if (ImGui::Button("+ Create Primitive..."))
         ctx.showPrimitiveCreator = true;
+    if (ImGui::Button("+ Create UI..."))
+    {
+        ImGui::OpenPopup("Create UI");
+    }
+    if (ImGui::BeginPopup("Create UI"))
+    {
+        for (const auto* type : {"Canvas", "UIImage", "UIButton", "UIText", "RectTransform"})
+        {
+            if (!ImGui::MenuItem(type))
+            {
+                continue;
+            }
+            const auto entity = ctx.registry->create();
+            ctx.registry->emplace<TagComponent>(entity, type);
+            ctx.registry->emplace<TransformComponent>(entity, glm::vec3(0), glm::vec3(0), glm::vec3(1));
+            auto& rect = ctx.registry->emplace<RectTransformComponent>(entity);
+            rect.id = ProjectAssets::NewUID();
+            const std::string_view kind(type);
+            if (kind == "Canvas")
+            {
+                ctx.registry->emplace<CanvasComponent>(entity);
+            }
+            else
+            {
+                if (ctx.registry->valid(ctx.selected))
+                {
+                    if (const auto* parent = ctx.registry->try_get<RectTransformComponent>(ctx.selected))
+                    {
+                        rect.parent = parent->id;
+                    }
+                }
+                if (kind == "UIImage")
+                {
+                    ctx.registry->emplace<UIImageComponent>(entity);
+                }
+                else if (kind == "UIButton")
+                {
+                    ctx.registry->emplace<UIButtonComponent>(entity);
+                }
+                else if (kind == "UIText")
+                {
+                    ctx.registry->emplace<UITextComponent>(entity);
+                }
+            }
+            Editor_SelectEntity(ctx, entity);
+        }
+        ImGui::EndPopup();
+    }
     ImGui::SetItemTooltip("Create a plane, cube, or sphere mesh.");
     if(ImGui::Button("+ Create Terrain"))
     {
