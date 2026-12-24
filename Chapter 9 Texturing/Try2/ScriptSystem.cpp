@@ -143,52 +143,151 @@ void ScriptSystem::Sync()
         if (inserted && !it->second.failed) mRuntime.Call(it->second, "OnInit");
     }
 }
+void ScriptSystem::SetExecutionGate(std::function<bool()> gameplayAllowed, std::function<bool()> pauseUiAllowed,
+    std::function<uint64_t()> inputGeneration)
+{
+    mGameplayAllowed = std::move(gameplayAllowed);
+    mPauseUiAllowed = std::move(pauseUiAllowed);
+    mInputGeneration = std::move(inputGeneration);
+}
+
+bool ScriptSystem::CanRunGameplay() const
+{
+    return !mGameplayAllowed || mGameplayAllowed();
+}
+
+bool ScriptSystem::CanRunPausedUI() const
+{
+    return mPauseUiAllowed && mPauseUiAllowed();
+}
+
 void ScriptSystem::Update(entt::registry& registry, const FrameContext& context)
 {
     ZoneScopedN("ScriptUpdate");
-    if (!mPlaying || !mReady || mRegistry != &registry) return;
+    if (!mPlaying || !mReady || mRegistry != &registry || !CanRunGameplay())
+    {
+        return;
+    }
     mRuntime.SetInput(context.input, ImGuiBridge::WantsCaptureInput(), true);
     mRuntime.SetClick(context.click);
     mRuntime.SetPointer(context.pointer, context.edgeScrollPointer);
     Sync();
+    if (!CanRunGameplay())
+    {
+        return;
+    }
     // Objects spawned by OnInit of instances started just now are complete before their OnUpdate.
     FlushSpawns();
     FlushDestructions();
     for (auto& [entity, instance] : mInstances)
-        if (mRegistry->get<ScriptComponent>(entity).enabled) mRuntime.Call(instance, "OnUpdate", context.timer.DeltaTime());
+    {
+        if (!CanRunGameplay())
+        {
+            return;
+        }
+        if (mRegistry->get<ScriptComponent>(entity).enabled)
+        {
+            mRuntime.Call(instance, "OnUpdate", context.timer.DeltaTime());
+        }
+    }
+    if (!CanRunGameplay())
+    {
+        return;
+    }
     FlushSpawns();
     FlushDestructions();
     DeliverEvents();
+    if (!CanRunGameplay())
+    {
+        return;
+    }
     FlushSpawns();
     FlushDestructions();
 }
 void ScriptSystem::FixedUpdate(const FrameContext& context)
 {
     ZoneScopedN("ScriptFixedUpdate");
-    if (!mPlaying || !mReady || !mRegistry) return;
+    if (!mPlaying || !mReady || !mRegistry || !CanRunGameplay())
+    {
+        return;
+    }
     // Edge events belong exclusively to OnUpdate: never repeat a press across substeps.
     mRuntime.SetInput(context.input, ImGuiBridge::WantsCaptureInput(), false);
     mRuntime.SetClick(std::nullopt);
     mRuntime.SetPointer(context.pointer, context.edgeScrollPointer);
     Sync();
+    if (!CanRunGameplay())
+    {
+        return;
+    }
     FlushSpawns();
     FlushDestructions();
     for (auto& [entity, instance] : mInstances)
-        if (mRegistry->get<ScriptComponent>(entity).enabled) mRuntime.Call(instance, "OnFixedUpdate", context.physDT);
+    {
+        if (!CanRunGameplay())
+        {
+            return;
+        }
+        if (mRegistry->get<ScriptComponent>(entity).enabled)
+        {
+            mRuntime.Call(instance, "OnFixedUpdate", context.physDT);
+        }
+    }
+    if (!CanRunGameplay())
+    {
+        return;
+    }
     FlushSpawns();
     FlushDestructions(); // All scripts finish before PhysicsSystem dispatches any workers.
 }
-void ScriptSystem::DeliverEvents()
+void ScriptSystem::UpdatePausedUI()
+{
+    if (!mPlaying || !mReady || !mRegistry || !CanRunPausedUI())
+    {
+        return;
+    }
+    // Click handlers may use UI APIs, but never inherit gameplay input or pointer rays.
+    mRuntime.SetInput({}, true, false);
+    mRuntime.SetClick(std::nullopt);
+    mRuntime.SetPointer(std::nullopt);
+    DeliverEvents(true);
+    // No Sync, hot reload, regular event delivery, or lifecycle command flush during pause.
+}
+
+void ScriptSystem::DeliverEvents(bool pauseOnly)
 {
     ZoneScopedN("ScriptEvents");
-    auto events = mRuntime.TakeEvents();
-    for (const auto& event : events)
+    auto events = mRuntime.TakeEvents(pauseOnly);
+    const uint64_t inputGeneration = mInputGeneration ? mInputGeneration() : 0;
+    while (!events.empty())
     {
-        if (!mRuntime.Valid(event.target)) continue;
+        if ((pauseOnly ? !CanRunPausedUI() : !CanRunGameplay()) ||
+            (mInputGeneration && mInputGeneration() != inputGeneration))
+        {
+            mRuntime.ReturnGameplayEvents(std::move(events));
+            break;
+        }
+        auto event = std::move(events.front());
+        events.pop_front();
+        if (!mRuntime.Valid(event.target))
+        {
+            continue;
+        }
+        if (event.kind != ScriptRuntime::EventKind::Gameplay)
+        {
+            const auto* button = mRuntime.Valid(event.sender) ?
+                mRegistry->try_get<UIButtonComponent>(event.sender.entity) : nullptr;
+            if (!button || !button->interactable)
+            {
+                continue;
+            }
+        }
         const auto* component = mRegistry->try_get<ScriptComponent>(event.target.entity);
         const auto it = mInstances.find(event.target.entity);
         if (component && component->enabled && it != mInstances.end() && !it->second.failed)
+        {
             mRuntime.Call(it->second, "OnEvent", 0, &event);
+        }
     }
 }
 void ScriptSystem::FlushDestructions()

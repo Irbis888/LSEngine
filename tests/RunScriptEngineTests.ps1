@@ -31,7 +31,7 @@ $compilerArgs = @('/nologo', '/MP2', '/std:c++20', '/permissive', '/EHsc', '/W3'
     "/I$project", "/I$(Join-Path $repo 'external/lua/lua-5.5.1/src')", "/I$(Join-Path $repo 'IMGUI_works\src')", "/I$(Join-Path $repo 'IMGUI_works/ThirdParty/imgui')", "/I$(Join-Path $repo 'external\enkiTS\src')", "/I$(Join-Path $repo 'Common')", "/I$(Join-Path $repo 'external\tracy\public')",
     "/Fo$output\", "/Fd$output\", "/Fe$output\ScriptEngineTests.exe",
     (Join-Path $PSScriptRoot 'ScriptEngineTests.cpp'), (Join-Path $repo 'IMGUI_works/src/Editor/EditorSceneIO.cpp'),
-    (Join-Path $project 'ScriptRuntime.cpp'), (Join-Path $project 'ScriptSystem.cpp'), (Join-Path $project 'AssetPaths.cpp'),
+    (Join-Path $project 'ScriptRuntime.cpp'), (Join-Path $project 'ScriptSystem.cpp'), (Join-Path $project 'SceneUI.cpp'), (Join-Path $project 'AssetPaths.cpp'),
     (Join-Path $project 'ParticleSystem.cpp'), (Join-Path $project 'AnimationSystem.cpp'),
     (Join-Path $project 'AnimationGraphResource.cpp'), (Join-Path $project 'AnimationGraphPlayback.cpp'),
     (Join-Path $project 'AnimationDemoController.cpp'), (Join-Path $project 'SkeletalImport.cpp'),

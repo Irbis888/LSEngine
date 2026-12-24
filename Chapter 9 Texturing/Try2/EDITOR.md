@@ -87,6 +87,34 @@ Gizmo uses the image rect and window draw list clipped to that rect, not the for
 of the whole application. Hierarchy, Inspector and viewport share `EditorContext::selected`.
 Edit/Play/loading restrictions remain intact.
 
+## SceneUI pause menus
+
+Select the root UI entity (a Canvas or any RectTransform subtree) and enable
+**Pause menu** in its RectTransform Inspector. Keep **Visible** enabled on the
+root and its ancestors. Parent the menu's existing UIImage, UIText and other UI
+entities under that root. The editor previews the group in Edit; Play hides it
+until Esc opens the modal. Esc again resumes the same scene without reloading.
+All marked, visible groups are displayed above ordinary SceneUI elements,
+regardless of their UI order relative to the HUD. Order inside each group is
+preserved. UIImage texture references, color/alpha and UV min/max work normally.
+
+The optional JSON property is `rectTransform.pauseMenu: true`. Old scenes default
+to false; the property is included in scene/prefab saves and portable Play
+snapshots. There is no project-specific manifest or required menu asset.
+Successfully switching scenes or stopping Play clears the runtime modal state.
+If a scene request fails, the previous scene remains paused.
+
+SceneUI and the existing GameUI modal stack share the Engine simulation gate:
+physics, gameplay Lua updates, camera/input updates, animation and particles stop while the 3D
+scene and UI continue rendering. The frame timer and fixed-step accumulator do
+not accumulate paused time. Buttons within the active SceneUI modal receive
+hover, pressed and click states; only their genuine UI click callbacks execute
+while paused. See the Game and SceneUI API examples in SCRIPTING.md. If a legacy GameUI modal
+is already open, Esc is handled by that stack as before. Otherwise a configured
+SceneUI modal takes precedence over opening the legacy pause screen; while it
+is open the legacy GameUI overlay is rendered underneath SceneUI. Scenes without the new role
+retain their previous Esc behavior.
+
 ## Verification
 
 Build Debug/Release x64 with `Try2.sln`. `tests/RunEditorTests.ps1 -Configuration Debug`

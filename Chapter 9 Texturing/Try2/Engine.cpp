@@ -94,6 +94,17 @@ void Engine::Init(const GameTimer& gt, const std::string& startupScene, bool sta
     {
         return LoadRuntimeScene(path, error);
     });
+    mScripts->GetRuntime().SetGameControls(
+        [this] { return IsGameplayPaused(); },
+        [this](bool paused)
+        {
+            return SetScenePauseMenuOpen(paused, paused && SceneUI::HasPauseMenu(world.registry));
+        },
+        [this] { return RequestQuit(); });
+    mScripts->SetExecutionGate(
+        [this] { return !IsGameplayPaused() && !IsSceneLoading() && !IsQuitRequested(); },
+        [this] { return IsScenePauseMenuOpen() && !IsSceneLoading() && !IsQuitRequested(); },
+        [this] { return GetGameplayInputGeneration(); });
     mScripts->GetRuntime().SetUiProjection([this](glm::vec3 position)
     {
         return mRenderAdapter->ProjectScenePoint(position);
@@ -146,7 +157,24 @@ void Engine::Shutdown()
 }
 void Engine::Update(const FrameContext& context)
 {
+    if (IsQuitRequested())
+    {
+        return;
+    }
+    const bool wasPaused = IsGameplayPaused();
     PumpSceneLoading();
+    if (IsQuitRequested())
+    {
+        return;
+    }
+    if (wasPaused || IsGameplayPaused())
+    {
+        if (mScripts && IsScenePauseMenuOpen() && !IsSceneLoading())
+        {
+            mScripts->UpdatePausedUI();
+        }
+        return;
+    }
     if (!IsSceneLoading() && (mAnimationDemo.simulate || IsPlaying()))
     {
         const bool typing = ImGui::GetCurrentContext() && ImGui::GetIO().WantTextInput;
@@ -172,6 +200,10 @@ void Engine::Update(const FrameContext& context)
 
 	for (auto& system : updateSystems)
 	{
+        if (IsGameplayPaused() || IsQuitRequested())
+        {
+            break;
+        }
         if (system.get() == mScripts && (IsSceneLoading() ||
             (mAnimationDemoOwnsScriptSession && mAnimationDemo.overrideParameters)))
         {
@@ -229,10 +261,18 @@ void Engine::PumpMaterialHotReload()
 
 void Engine::PhysicsUpdate(const FrameContext& context)
 {
+    if (IsGameplayPaused() || IsQuitRequested())
+    {
+        return;
+    }
 	if (IsSceneLoading() || (!IsPlaying() && (mStandalone || !Editor_IsPhysicsEnabled())))
 		return;
 
     if (mScripts) mScripts->FixedUpdate(context);
+    if (IsGameplayPaused() || IsSceneLoading() || IsQuitRequested())
+    {
+        return;
+    }
     // Do not let bodies fall through terrain which has not been published yet.
     for(auto e:world.registry.view<TerrainComponent>())
         if(world.registry.get<TerrainComponent>(e).collision&&!mTerrain->GetResource(e))return;
@@ -259,13 +299,109 @@ bool Engine::BeginPlay(std::string& outError)
     if (!mScripts || IsSceneLoading()) { outError = "Wait for the complete scene before Play"; return false; }
     if (!IsPlaying())
     {
+        mModalPause = ModalPause::None;
+        mQuitRequested = false;
+        InvalidateGameplayInput();
         mPlayScenePath = mScenePath;
     }
     try { mScripts->BeginPlay(); outError.clear(); return true; }
     catch (const std::exception& error) { outError = error.what(); return false; }
 }
-void Engine::EndPlay() { if (mScripts) mScripts->EndPlay(); }
+void Engine::EndPlay()
+{
+    mModalPause = ModalPause::None;
+    mQuitRequested = false;
+    InvalidateGameplayInput();
+    if (mScripts)
+    {
+        mScripts->EndPlay();
+    }
+}
 bool Engine::IsPlaying() const { return mScripts && mScripts->IsPlaying(); }
+
+bool Engine::IsGameplayPaused() const
+{
+    return IsPlaying() && mModalPause != ModalPause::None;
+}
+
+bool Engine::IsScenePauseMenuOpen() const
+{
+    return IsGameplayPaused() && mModalPause == ModalPause::SceneUI;
+}
+
+bool Engine::ToggleScenePauseMenu(bool hasPauseMenu)
+{
+    if (mModalPause == ModalPause::GameUI)
+    {
+        return false;
+    }
+    return SetScenePauseMenuOpen(!IsScenePauseMenuOpen(), hasPauseMenu);
+}
+
+void Engine::InvalidateGameplayInput()
+{
+    ++mGameplayInputGeneration;
+    if (mScripts)
+    {
+        auto& runtime = mScripts->GetRuntime();
+        runtime.DiscardUiClicks();
+        runtime.SetInput({}, true, false);
+        runtime.SetPointer(std::nullopt);
+        runtime.SetClick(std::nullopt);
+    }
+}
+
+void Engine::ChangeModalPause(ModalPause pause)
+{
+    if (mModalPause != pause)
+    {
+        mModalPause = pause;
+        InvalidateGameplayInput();
+    }
+}
+
+bool Engine::SetScenePauseMenuOpen(bool open, bool hasPauseMenu)
+{
+    if (!IsPlaying() || IsSceneLoading() || IsQuitRequested())
+    {
+        return false;
+    }
+    if (mModalPause == ModalPause::GameUI)
+    {
+        // The legacy GameUI stack owns its own navigation and dismissal.
+        return open;
+    }
+    if (open && !IsScenePauseMenuOpen() && !hasPauseMenu)
+    {
+        return false;
+    }
+    ChangeModalPause(open ? ModalPause::SceneUI : ModalPause::None);
+    return true;
+}
+
+bool Engine::RequestQuit()
+{
+    if (!IsPlaying())
+    {
+        return false;
+    }
+    if (!mQuitRequested)
+    {
+        mQuitRequested = true;
+        InvalidateGameplayInput();
+    }
+    return true;
+}
+
+void Engine::SetGameUIModal(bool modal)
+{
+    // Both UI systems use the same simulation gate. An open SceneUI modal
+    // owns input until it closes; the legacy GameUI screen stack is preserved.
+    if (mModalPause != ModalPause::SceneUI && !IsSceneLoading() && !IsQuitRequested())
+    {
+        ChangeModalPause(modal && IsPlaying() ? ModalPause::GameUI : ModalPause::None);
+    }
+}
 
 bool Engine::IsAnimationDemoUsingScript()
 {
@@ -321,10 +457,13 @@ bool Engine::RestorePlaySnapshot(const std::string& path, std::string& outError)
 
 void Engine::Draw(const FrameContext& context)
 {
-    mAnimation.Update(world.registry, context.timer.DeltaTime(), IsPlaying() || mAnimationDemo.simulate);
-    if (!IsSceneLoading())
+    if (!IsGameplayPaused() && !IsQuitRequested())
     {
-        mParticles.Update(world.registry, context.timer.DeltaTime());
+        mAnimation.Update(world.registry, context.timer.DeltaTime(), IsPlaying() || mAnimationDemo.simulate);
+        if (!IsSceneLoading())
+        {
+            mParticles.Update(world.registry, context.timer.DeltaTime());
+        }
     }
 	for (auto& system : renderSystems)
 	{
@@ -360,7 +499,7 @@ bool Engine::LoadScene(const std::string& path, std::string& outError)
 
 bool Engine::LoadRuntimeScene(const std::string& path, std::string& outError)
 {
-    if (!IsPlaying())
+    if (!IsPlaying() || IsQuitRequested())
     {
         outError = "Scene.Load requires an active Play session";
         return false;
@@ -415,6 +554,8 @@ bool Engine::RequestScene(const std::string& path, std::string& outError, bool r
             catch (...) { result->error = "Unknown scene loading error"; }
         }, JobSystem::Priority::Low);
         mPendingScene = std::move(pending);
+        // Keep the old modal and its simulation frozen until a staged scene is committed.
+        InvalidateGameplayInput();
         // Scenes inside the project are reported (and later saved back) by their project path.
         mSceneProgress = { true, 0, 0, reportedPath, {} };
         TextureBenchmark::Begin(path);
@@ -465,6 +606,9 @@ void Engine::PumpSceneLoading()
         mScripts->BeforeSceneChange();
         mTerrain->Reset();
         mAnimation.ClearGraphCache();
+        mParticles.Reset();
+        ChangeModalPause(ModalPause::None);
+        InvalidateGameplayInput();
         ++mSceneGeneration;
         world.registry.swap(mRetiredWorld->registry);
         if (pending.stagedWorld)
@@ -489,7 +633,6 @@ void Engine::PumpSceneLoading()
         }
         // Finish retiring an older switch before exchanging registries again.
         if (mRetiredWorld) return;
-        mParticles.Reset();
         if (!pending.stagedWorld)
         {
             exchangeWorld();

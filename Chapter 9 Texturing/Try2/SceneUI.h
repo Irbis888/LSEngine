@@ -27,6 +27,7 @@ struct RectTransformComponent
     int order = 0;
     bool visible = true;
     bool blocksRaycast = false;
+    bool pauseMenu = false;
 };
 
 struct UIVisual
@@ -67,17 +68,75 @@ struct UIButtonComponent
 
 namespace SceneUI
 {
+    enum class LayoutMode
+    {
+        Edit,
+        Playing,
+        Paused
+    };
+
     struct Element
     {
         entt::entity entity = entt::null;
         glm::mat3 transform{1};
         glm::vec2 size{0};
+        bool pauseMenu = false;
         glm::vec2 Point(glm::vec2 local) const;
         bool Contains(glm::vec2 point) const;
     };
 
-    std::vector<Element> Layout(const entt::registry& registry, glm::vec2 viewportSize);
-    entt::entity HitTest(const entt::registry& registry, const std::vector<Element>& layout, glm::vec2 point);
+    std::vector<Element> Layout(const entt::registry& registry, glm::vec2 viewportSize, LayoutMode mode = LayoutMode::Edit);
+    // Shared ID resolution: ambiguous IDs cannot be used as parents.
+    inline std::unordered_map<std::string, entt::entity> IndexRectIds(const entt::registry& registry)
+    {
+        std::unordered_map<std::string, entt::entity> ids;
+        const auto rectangles = registry.view<const RectTransformComponent>();
+        for (const auto entity : rectangles)
+        {
+            const auto& rect = rectangles.get<const RectTransformComponent>(entity);
+            if (!rect.id.empty() && !ids.emplace(rect.id, entity).second)
+            {
+                ids[rect.id] = entt::null;
+            }
+        }
+        return ids;
+    }
+
+    inline bool HasPauseMenu(const entt::registry& registry)
+    {
+        const auto rectangles = registry.view<const RectTransformComponent>();
+        const auto ids = IndexRectIds(registry);
+        for (const auto entity : rectangles)
+        {
+            const auto* rect = &rectangles.get<const RectTransformComponent>(entity);
+            if (!rect->pauseMenu)
+            {
+                continue;
+            }
+            // A visible group must have a valid, acyclic path to a viewport root.
+            for (size_t depth = 0; depth <= ids.size(); ++depth)
+            {
+                if (!rect->visible)
+                {
+                    break;
+                }
+                if (rect->parent.empty())
+                {
+                    return true;
+                }
+                const auto parent = ids.find(rect->parent);
+                if (parent == ids.end() || parent->second == entt::null)
+                {
+                    break;
+                }
+                rect = &rectangles.get<const RectTransformComponent>(parent->second);
+            }
+        }
+        return false;
+    }
+
+    entt::entity HitTest(const entt::registry& registry, const std::vector<Element>& layout, glm::vec2 point,
+        bool pauseOnly = false);
 
     class Pointer
     {

@@ -502,6 +502,32 @@ void GameUI::SetLocale(std::string locale)
     RefreshSettingsValues();
 }
 
+bool GameUI::SetPaused(bool paused)
+{
+    if (paused)
+    {
+        if (IsModal())
+        {
+            return true;
+        }
+        if (!mLayout || !mLayout->screens.contains("pause"))
+        {
+            return false;
+        }
+        Activate("push:pause");
+        return IsModal();
+    }
+
+    if (IsModal())
+    {
+        mStack.resize(1);
+        mButtons.clear();
+        mPressedButton.reset();
+        mPointer = {-1, -1};
+    }
+    return true;
+}
+
 void GameUI::Activate(const std::string& action)
 {
     if (action.starts_with("push:"))
@@ -787,6 +813,7 @@ void GameUI::Draw(Engine& engine, int width, int height)
         return;
     }
 
+    auto* previousContext = ImGui::GetCurrentContext();
     ImGui::SetCurrentContext(mDrawContext);
     const ImVec2 size(static_cast<float>(width), static_cast<float>(height));
     ImGui::GetIO().DisplaySize = size;
@@ -891,5 +918,5 @@ void GameUI::Draw(Engine& engine, int width, int height)
     ID3D12DescriptorHeap* heaps[] = {mHeap.Get()};
     bindings.CommandList->SetDescriptorHeaps(1, heaps);
     ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), bindings.CommandList);
-    ImGui::SetCurrentContext(nullptr);
+    ImGui::SetCurrentContext(previousContext);
 }

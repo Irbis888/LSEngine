@@ -344,6 +344,8 @@ namespace
             {
                 const bool canvas = registry.all_of<CanvasComponent>(entity);
                 changed |= ImGui::Checkbox("Visible", &rect->visible);
+                changed |= ImGui::Checkbox("Pause menu", &rect->pauseMenu);
+                ImGui::SetItemTooltip("This element and its children appear over the scene only while paused in Play. Esc toggles the menu.");
                 changed |= ImGui::InputInt("UI order", &rect->order);
                 if (!canvas)
                 {

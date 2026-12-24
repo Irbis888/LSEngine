@@ -584,6 +584,293 @@ OnUpdate=function(self,dt) self.n=self.n+1; self.entity:SetPosition(Vec3(-self.n
                 scripts.DestroyEntity(hot);
                 std::cout << "PASS: hot reload via JobSystem watcher, L1 reset in Play, rejected broken edit, Edit-mode refresh\n";
             }
+            {
+                Write(assets / "Scripts/PauseProbe.lua", R"(return {
+OnInit = function(self) self.entity:SetScale(self.entity:GetScale() + Vec3(1,0,0)) end,
+OnUpdate = function(self, dt)
+    self.entity:SetPosition(self.entity:GetPosition() + Vec3(1,0,0))
+end,
+OnFixedUpdate = function(self, dt)
+    self.entity:SetPosition(self.entity:GetPosition() + Vec3(0,1,0))
+end
+})");
+                const auto probe = Add(engine, "PauseProbe", "PauseProbe.lua");
+                const auto body = Add(engine, "PauseBody", "");
+                auto& rigidbody = reg.emplace<RigidbodyComponent>(body);
+                rigidbody.useGravity = false;
+                rigidbody.velocity = glm::vec3(1, 0, 0);
+                const auto camera = Add(engine, "PauseCamera", "");
+                auto& cameraComponent = reg.emplace<CameraComponent>(camera);
+                cameraComponent.fov = glm::half_pi<float>();
+                cameraComponent.nearZ = 0.1f;
+                cameraComponent.farZ = 100.0f;
+                cameraComponent.aspectRatio = 1.0f;
+                Check(!engine.ToggleScenePauseMenu(true), "Edit mode accepted modal pause");
+                Check(engine.BeginPlay(error), "Pause fixture Play failed");
+                frame(3);
+                Check(!engine.ToggleScenePauseMenu(false), "Scene without menu was paused");
+                const auto session = engine.GetScripts().GetRuntime().Reference(probe);
+                const auto generation = engine.GetSceneGeneration();
+                const auto probePosition = reg.get<TransformComponent>(probe).position;
+                const auto bodyPosition = reg.get<TransformComponent>(body).position;
+                const auto cameraTransform = reg.get<TransformComponent>(camera);
+                Check(engine.ToggleScenePauseMenu(true) && engine.IsGameplayPaused() && engine.IsScenePauseMenuOpen(),
+                    "SceneUI modal did not pause an active Play session");
+                engine.SetGameUIModal(false);
+                Check(engine.IsScenePauseMenuOpen(), "Legacy GameUI sync closed the SceneUI modal");
+                // These probes detect even a single call to the animation or particle updater.
+                const auto animationEntity = Add(engine, "PauseAnimationProbe", "");
+                auto& animation = reg.emplace<AnimationComponent>(animationEntity);
+                const auto particleEntity = Add(engine, "PauseParticleProbe", "");
+                auto& particles = reg.emplace<ParticleEmitterComponent>(particleEntity);
+                particles.autoplay = false;
+                input.keys['W'] = true;
+                input.mouseButtons[0] = true;
+                input.mouseDeltaX = 25.0f;
+                frame(3);
+                frame(3);
+                Check(reg.get<TransformComponent>(probe).position == probePosition &&
+                    reg.get<TransformComponent>(body).position == bodyPosition &&
+                    reg.get<TransformComponent>(camera).position == cameraTransform.position &&
+                    reg.get<TransformComponent>(camera).rotation == cameraTransform.rotation &&
+                    !animation.gameMode && !particles.observed, "A gameplay system advanced during the modal");
+                input = {};
+                Check(engine.ToggleScenePauseMenu(true) && !engine.IsGameplayPaused(), "Second toggle did not resume");
+                frame(3);
+                Check(reg.get<TransformComponent>(probe).position == probePosition + glm::vec3(1, 3, 0) &&
+                    reg.get<TransformComponent>(probe).scale == glm::vec3(2, 1, 1) &&
+                    reg.get<TransformComponent>(body).position.x > bodyPosition.x &&
+                    animation.gameMode && particles.observed &&
+                    engine.GetSceneGeneration() == generation && engine.GetScripts().GetRuntime().Valid(session),
+                    "Resume did not continue the original simulation and Lua state");
+                engine.SetGameUIModal(true);
+                const auto legacyPosition = reg.get<TransformComponent>(probe).position;
+                Check(engine.IsGameplayPaused() && !engine.IsScenePauseMenuOpen() && !engine.ToggleScenePauseMenu(true),
+                    "Legacy modal did not retain priority");
+                frame(3);
+                Check(reg.get<TransformComponent>(probe).position == legacyPosition,
+                    "Legacy GameUI did not use the shared pause gate");
+                engine.SetGameUIModal(false);
+                Check(engine.ToggleScenePauseMenu(true), "Could not reopen the SceneUI modal");
+                engine.EndPlay();
+                Check(!engine.IsGameplayPaused() && !engine.IsScenePauseMenuOpen(), "Stop retained modal state");
+                Check(engine.BeginPlay(error) && engine.ToggleScenePauseMenu(true), "New Play session could not pause");
+                Check(engine.LoadScene("Scenes/LuaDemo.json", error) && engine.IsGameplayPaused(),
+                    "Scene loading prematurely reset the previous modal");
+                waitScene();
+                Check(engine.IsPlaying() && !engine.IsScenePauseMenuOpen(), "New scene inherited the previous modal");
+                engine.EndPlay();
+                std::cout << "PASS: shared GameUI/SceneUI modal, frozen Lua/physics/camera/animation/particles, resume and Stop\n";
+            }
+            {
+                Write(assets / "Scripts/PauseInputProbe.lua", R"(return {
+    OnUpdate = function(self, dt)
+        self.entity:SetPosition(self.entity:GetPosition() + Vec3(1, 0, 0))
+        if Input.IsKeyPressed(Key.P) then
+            assert(Game.Pause() and Game.Pause() and Game.IsPaused())
+        end
+    end,
+    OnFixedUpdate = function(self, dt)
+        self.entity:SetPosition(self.entity:GetPosition() + Vec3(0, 1, 0))
+    end,
+    OnEvent = function(self, name)
+        assert(name == "OnClick" and not Game.IsPaused())
+        self.entity:SetPosition(self.entity:GetPosition() + Vec3(0, 0, 1))
+    end
+})");
+                Write(assets / "Scripts/PauseController.lua", R"(return {
+    OnInit = function(self)
+        for _, name in ipairs({"Stay", "Resume", "Missing", "Invalid", "Load", "HUD"}) do
+            UI.Subscribe(assert(UI.FindByName(name)))
+        end
+    end,
+    OnUpdate = function(self, dt)
+        self.entity:SetPosition(self.entity:GetPosition() + Vec3(0, 1, 0))
+    end,
+    OnFixedUpdate = function(self, dt)
+        self.entity:SetPosition(self.entity:GetPosition() + Vec3(0, 0, 1))
+    end,
+    OnEvent = function(self, name, payload, sender)
+        assert(name == "OnClick" and Game.IsPaused())
+        assert(not Input.IsKeyDown(Key.W) and not Input.IsKeyPressed(Key.W))
+        assert(Input.GetPointerState() == nil)
+        assert(sender ~= UI.FindByName("HUD"))
+        if sender == UI.FindByName("Stay") then
+            assert(Game.Pause() and Game.Pause() and Game.IsPaused())
+            Entity.FindByName("PauseInputProbe"):SendEvent("OnClick", {})
+        elseif sender == UI.FindByName("Resume") then
+            assert(Game.Resume() and Game.Resume() and not Game.IsPaused())
+        elseif sender == UI.FindByName("Missing") then
+            assert(not Scene.Load("Scenes/PauseMissing.json") and Game.IsPaused())
+        elseif sender == UI.FindByName("Invalid") then
+            assert(Scene.Load("Scenes/PauseInvalid.json") and Game.IsPaused())
+        elseif sender == UI.FindByName("Load") then
+            assert(Scene.Load("Scenes/PauseLoaded.json") and Game.IsPaused())
+        end
+        self.entity:SetPosition(self.entity:GetPosition() + Vec3(1, 0, 0))
+    end,
+    OnDestroy = function(self)
+        assert(not Game.Quit())
+        GameUI.Publish("pause-destroyed", "yes")
+    end
+})");
+                Write(assets / "Scripts/PauseQuit.lua", R"(return {
+    OnInit = function(self)
+        assert(not Game.IsPaused())
+    end,
+    OnEvent = function(self, name)
+        assert(name == "OnClick" and Game.IsPaused())
+        assert(Game.Quit() and Game.Quit())
+        self.entity:SetPosition(Vec3(1, 2, 3))
+    end,
+    OnDestroy = function(self)
+        GameUI.Publish("pause-destroyed", "yes")
+    end
+})");
+                Write(assets / "Scripts/PauseLoaded.lua", R"(return {
+    OnInit = function(self)
+        assert(not Game.IsPaused() and Game.Resume())
+    end
+})");
+                Write(assets / "Scenes/PauseInvalid.json", "{ broken json");
+                Write(assets / "Scenes/PauseLoaded.json", R"({"version":1,"entities":[
+                    {"tag":"PauseLoaded","script":{"path":"Scripts/PauseLoaded.lua"}}
+                ]})");
+                const auto destroyed = std::make_shared<int>(0);
+                auto& runtime = engine.GetScripts().GetRuntime();
+                runtime.SetUiPublisher([destroyed](std::string_view key, std::string value)
+                {
+                    if (key == "pause-destroyed" && value == "yes")
+                    {
+                        ++*destroyed;
+                    }
+                });
+                const auto addRoot = [&]
+                {
+                    const auto rootEntity = Add(engine, "PauseRoot", "");
+                    auto& rootRect = reg.emplace<RectTransformComponent>(rootEntity);
+                    rootRect.id = "pause-root";
+                    rootRect.pauseMenu = true;
+                    reg.emplace<CanvasComponent>(rootEntity);
+                };
+                const auto addButton = [&](const char* name, glm::vec2 position, bool modal, const char* script = "")
+                {
+                    const auto entity = Add(engine, name, script);
+                    auto& rectangle = reg.emplace<RectTransformComponent>(entity);
+                    rectangle.id = name;
+                    rectangle.parent = modal ? "pause-root" : "";
+                    rectangle.position = position;
+                    rectangle.size = {90, 40};
+                    reg.emplace<UIButtonComponent>(entity);
+                    return entity;
+                };
+                addRoot();
+                const auto stay = addButton("Stay", {-200, 0}, true);
+                const auto resume = addButton("Resume", {-100, 0}, true);
+                const auto missing = addButton("Missing", {0, 0}, true);
+                const auto invalid = addButton("Invalid", {100, 0}, true);
+                const auto load = addButton("Load", {200, 0}, true);
+                const auto hud = addButton("HUD", {0, 150}, false);
+                const auto probe = Add(engine, "PauseInputProbe", "PauseInputProbe.lua");
+                const auto controller = Add(engine, "PauseController", "PauseController.lua");
+                const glm::vec2 viewport(1280, 720);
+                SceneUI::Pointer pointer;
+                const auto center = [&](entt::entity entity)
+                {
+                    const auto layout = SceneUI::Layout(reg, viewport, SceneUI::LayoutMode::Paused);
+                    const auto found = std::find_if(layout.begin(), layout.end(), [&](const SceneUI::Element& element)
+                    {
+                        return element.entity == entity;
+                    });
+                    Check(found != layout.end(), "Missing modal test element");
+                    return found->Point(found->size * 0.5f);
+                };
+                const auto click = [&](entt::entity entity)
+                {
+                    const auto point = center(entity);
+                    Check(pointer.Update(engine, viewport, point, false, false, false), "Modal did not block pointer");
+                    Check(pointer.Update(engine, viewport, point, true, false, true), "Modal did not block press");
+                    Check(pointer.Update(engine, viewport, point, false, true, false), "Modal did not block release");
+                };
+                Check(engine.BeginPlay(error), "Interactive pause Play failed");
+                input.keysPressed['P'] = true;
+                frame(0);
+                Check(engine.IsScenePauseMenuOpen() && engine.GetScripts().GetError(probe).empty(),
+                    "Game.Pause did not open the configured menu");
+                const auto frozenProbe = reg.get<TransformComponent>(probe).position;
+                const auto frozenController = reg.get<TransformComponent>(controller).position;
+                const auto oldReference = runtime.Reference(controller);
+                const auto oldGeneration = engine.GetSceneGeneration();
+                const auto stayPoint = center(stay);
+                pointer.Update(engine, viewport, stayPoint, false, false, false);
+                Check(reg.get<UIButtonComponent>(stay).state == UIButtonState::Hover, "Pause hover state failed");
+                pointer.Update(engine, viewport, stayPoint, true, false, true);
+                Check(reg.get<UIButtonComponent>(stay).state == UIButtonState::Pressed, "Pause pressed state failed");
+                pointer.Update(engine, viewport, stayPoint, false, true, false);
+                click(hud);
+                Check(reg.get<UIButtonComponent>(hud).state == UIButtonState::Normal, "HUD received modal hover");
+                input.keys['W'] = true;
+                input.keysPressed['W'] = true;
+                frame(3);
+                frame(3);
+                Check(engine.GetScripts().GetError(controller).empty() && engine.GetScripts().GetError(probe).empty() &&
+                    reg.get<TransformComponent>(controller).position == frozenController + glm::vec3(1, 0, 0) &&
+                    reg.get<TransformComponent>(probe).position == frozenProbe,
+                    "Pause click, input isolation or ordinary event deferral failed");
+                click(resume);
+                frame(3);
+                Check(!engine.IsGameplayPaused() && reg.get<TransformComponent>(probe).position == frozenProbe &&
+                    runtime.Valid(oldReference) && engine.GetSceneGeneration() == oldGeneration,
+                    "Game.Resume ran gameplay in the click frame or replaced the scene");
+                input = {};
+                frame(3);
+                Check(reg.get<TransformComponent>(probe).position == frozenProbe + glm::vec3(1, 3, 1),
+                    "Resume lost the deferred ordinary event or restarted gameplay state");
+                Check(engine.ToggleScenePauseMenu(SceneUI::HasPauseMenu(reg)), "Esc toggle did not open the menu");
+                pointer.Update(engine, viewport, center(resume), true, false, true);
+                Check(engine.ToggleScenePauseMenu(SceneUI::HasPauseMenu(reg)) && !engine.IsGameplayPaused(),
+                    "Esc toggle did not close the menu");
+                pointer.Update(engine, viewport, center(resume), false, true, false);
+                Check(!pointer.Captured(), "Esc left a stale button capture");
+                Check(engine.ToggleScenePauseMenu(SceneUI::HasPauseMenu(reg)), "Esc could not reopen the menu");
+                click(missing);
+                frame();
+                Check(engine.IsGameplayPaused() && !engine.IsSceneLoading(), "Missing scene closed the pause menu");
+                click(invalid);
+                frame();
+                Check(engine.IsGameplayPaused() && engine.IsSceneLoading(), "Loading interrupted modal state");
+                const auto failureDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                while (engine.IsSceneLoading() && std::chrono::steady_clock::now() < failureDeadline)
+                {
+                    frame();
+                }
+                Check(!engine.IsSceneLoading() && !engine.GetSceneLoadProgress().error.empty() &&
+                    engine.IsScenePauseMenuOpen() && runtime.Valid(oldReference) &&
+                    engine.GetSceneGeneration() == oldGeneration && *destroyed == 0,
+                    "Failed scene request lost the paused world");
+                click(load);
+                frame();
+                waitScene();
+                const auto loaded = Find(reg, "PauseLoaded");
+                Check(engine.IsPlaying() && !engine.IsGameplayPaused() && !runtime.Valid(oldReference) &&
+                    engine.GetSceneGeneration() == oldGeneration + 1 && *destroyed == 1 &&
+                    loaded != entt::null && engine.GetScripts().GetError(loaded).empty(),
+                    "Successful modal scene switch did not tear down and resume correctly");
+                addRoot();
+                const auto quit = addButton("Quit", {0, 0}, true, "PauseQuit.lua");
+                frame();
+                Check(engine.ToggleScenePauseMenu(SceneUI::HasPauseMenu(reg)), "Quit menu could not open");
+                click(quit);
+                frame();
+                Check(engine.IsQuitRequested() && engine.IsPlaying() &&
+                    reg.get<TransformComponent>(quit).position == glm::vec3(1, 2, 3),
+                    "Game.Quit destroyed its own callback instead of requesting a safe stop");
+                engine.EndPlay();
+                Check(!engine.IsPlaying() && !engine.IsGameplayPaused() && !engine.IsQuitRequested() && *destroyed == 2,
+                    "Graceful quit did not finish script lifecycle");
+                runtime.SetUiPublisher({});
+                std::cout << "PASS: modal pointer, subscribed Lua click, idempotent pause/resume, event isolation, Esc, load failure/success and graceful quit\n";
+            }
             engine.Shutdown(); renderer.FlushCommandQueue();
             std::cout << "PASS: private globals/locals, optional callbacks, fixed ordering/edges, pause/re-enable, copied/batched events, cleanup, prefab spawn/overrides/mesh reuse, stale handles, syntax/missing/runtime errors, instruction hooks, scene generations, async restoration\n";
         }

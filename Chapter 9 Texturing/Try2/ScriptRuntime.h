@@ -17,11 +17,18 @@ class ScriptRuntime
 {
 public:
     struct EntityRef { entt::entity entity = entt::null; uint64_t generation = 0; };
+    enum class EventKind
+    {
+        Gameplay,
+        UiClick,
+        PauseUiClick
+    };
     struct Event
     {
         EntityRef target, sender;
         std::string name;
         ScriptParameters payload;
+        EventKind kind = EventKind::Gameplay;
     };
     struct Instance
     {
@@ -58,13 +65,18 @@ public:
     void SetUiPublisher(std::function<void(std::string_view, std::string)> publisher);
     void SetUiProjection(std::function<std::optional<glm::vec2>(glm::vec3)> projection);
     void SetSceneLoader(std::function<bool(const std::string&, std::string&)> loader);
-    void QueueUiClick(entt::entity button);
+    void SetGameControls(std::function<bool()> isPaused, std::function<bool(bool)> setPaused,
+        std::function<bool()> quit);
+    void QueueUiClick(entt::entity button, bool pauseMenu = false);
+    void DiscardUiClicks();
     Description Describe(const std::string& path);
     Instance Create(entt::entity entity, const ScriptComponent& component);
     bool Call(Instance& instance, const char* callback, float dt = 0, const Event* event = nullptr);
     void Release(Instance& instance);
     void ClearCommands();
-    std::deque<Event> TakeEvents(); // Snapshot: newly sent events wait until next pass.
+    // Paused dispatch extracts only genuine modal clicks, leaving ordinary events queued.
+    std::deque<Event> TakeEvents(bool pauseOnly = false);
+    void ReturnGameplayEvents(std::deque<Event> events);
     std::vector<EntityRef> TakeDestructions();
     std::vector<SpawnRequest> TakeSpawns();
     bool Valid(EntityRef entity) const;

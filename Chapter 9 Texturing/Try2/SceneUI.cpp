@@ -58,24 +58,16 @@ bool SceneUI::Element::Contains(glm::vec2 point) const
     return local.x >= 0 && local.y >= 0 && local.x < size.x && local.y < size.y;
 }
 
-std::vector<SceneUI::Element> SceneUI::Layout(const entt::registry& registry, glm::vec2 viewportSize)
+std::vector<SceneUI::Element> SceneUI::Layout(const entt::registry& registry, glm::vec2 viewportSize, LayoutMode mode)
 {
     std::vector<Element> result;
     if (viewportSize.x <= 0 || viewportSize.y <= 0)
     {
         return result;
     }
-    std::unordered_map<std::string, entt::entity> ids;
+    const auto ids = IndexRectIds(registry);
     std::unordered_map<entt::entity, std::vector<entt::entity>> children;
     const auto rectangles = registry.view<const RectTransformComponent>();
-    for (const auto entity : rectangles)
-    {
-        const auto& rect = rectangles.get<const RectTransformComponent>(entity);
-        if (!rect.id.empty() && !ids.emplace(rect.id, entity).second)
-        {
-            ids[rect.id] = entt::null;
-        }
-    }
     for (const auto entity : rectangles)
     {
         const auto& rect = rectangles.get<const RectTransformComponent>(entity);
@@ -115,7 +107,8 @@ std::vector<SceneUI::Element> SceneUI::Layout(const entt::registry& registry, gl
     std::function<void(entt::entity, const Element&)> visit = [&](entt::entity entity, const Element& parent)
     {
         const auto& rect = rectangles.get<const RectTransformComponent>(entity);
-        if (!rect.visible)
+        const bool pauseMenu = parent.pauseMenu || rect.pauseMenu;
+        if (!rect.visible || (pauseMenu && mode == LayoutMode::Playing))
         {
             return;
         }
@@ -134,6 +127,7 @@ std::vector<SceneUI::Element> SceneUI::Layout(const entt::registry& registry, gl
                 Scale(rect.scale) * Translation(-rect.pivot * element.size);
         }
         element.entity = entity;
+        element.pauseMenu = pauseMenu;
         result.push_back(element);
         if (const auto found = children.find(entity); found != children.end())
         {
@@ -148,13 +142,23 @@ std::vector<SceneUI::Element> SceneUI::Layout(const entt::registry& registry, gl
     {
         visit(entity, root);
     }
+    // Keep the hierarchy's transforms and internal order, but draw modal groups over all HUD elements.
+    std::stable_partition(result.begin(), result.end(), [](const Element& element)
+    {
+        return !element.pauseMenu;
+    });
     return result;
 }
 
-entt::entity SceneUI::HitTest(const entt::registry& registry, const std::vector<Element>& layout, glm::vec2 point)
+entt::entity SceneUI::HitTest(const entt::registry& registry, const std::vector<Element>& layout, glm::vec2 point,
+    bool pauseOnly)
 {
     for (auto iterator = layout.rbegin(); iterator != layout.rend(); ++iterator)
     {
+        if (pauseOnly && !iterator->pauseMenu)
+        {
+            continue;
+        }
         const auto& rect = registry.get<RectTransformComponent>(iterator->entity);
         if ((rect.blocksRaycast || registry.all_of<UIButtonComponent>(iterator->entity)) && iterator->Contains(point))
         {
@@ -166,19 +170,26 @@ entt::entity SceneUI::HitTest(const entt::registry& registry, const std::vector<
 
 bool SceneUI::Pointer::Update(Engine& engine, glm::vec2 viewportSize, glm::vec2 point, bool down, bool up, bool held)
 {
-    if (mGeneration != engine.GetSceneGeneration() || !engine.IsPlaying() || engine.IsSceneLoading())
+    if (mGeneration != engine.GetGameplayInputGeneration() || !engine.IsPlaying() ||
+        engine.IsSceneLoading() || engine.IsQuitRequested())
     {
         Cancel(engine);
-        mGeneration = engine.GetSceneGeneration();
+        mGeneration = engine.GetGameplayInputGeneration();
     }
-    if (!engine.IsPlaying() || engine.IsSceneLoading())
+    const bool modal = engine.IsScenePauseMenuOpen();
+    if (engine.IsGameplayPaused() && !modal)
     {
-        return false;
+        Cancel(engine);
+        return true;
+    }
+    if (!engine.IsPlaying() || engine.IsSceneLoading() || engine.IsQuitRequested())
+    {
+        return modal || engine.IsQuitRequested();
     }
     auto& registry = engine.GetRegistry();
-    const auto layout = Layout(registry, viewportSize);
+    const auto layout = Layout(registry, viewportSize, modal ? LayoutMode::Paused : LayoutMode::Playing);
     const bool inside = point.x >= 0 && point.y >= 0 && point.x < viewportSize.x && point.y < viewportSize.y;
-    const auto target = inside ? HitTest(registry, layout, point) : entt::null;
+    const auto target = inside ? HitTest(registry, layout, point, modal) : entt::null;
     const auto previousCapture = mPressed;
     const auto isButton = [&](entt::entity entity)
     {
@@ -191,7 +202,10 @@ bool SceneUI::Pointer::Update(Engine& engine, glm::vec2 viewportSize, glm::vec2 
         mClickEligible = isButton(target);
     }
     if (mPressed != entt::null && (!isButton(mPressed) ||
-        std::none_of(layout.begin(), layout.end(), [&](const Element& element) { return element.entity == mPressed; })))
+        std::none_of(layout.begin(), layout.end(), [&](const Element& element)
+        {
+            return element.entity == mPressed && (!modal || element.pauseMenu);
+        })))
     {
         mClickEligible = false;
     }
@@ -199,7 +213,7 @@ bool SceneUI::Pointer::Update(Engine& engine, glm::vec2 viewportSize, glm::vec2 
     {
         if (mClickEligible && mPressed == target && isButton(target))
         {
-            engine.GetScripts().GetRuntime().QueueUiClick(target);
+            engine.GetScripts().GetRuntime().QueueUiClick(target, modal);
         }
         mPressed = entt::null;
         mClickEligible = false;
@@ -218,7 +232,7 @@ bool SceneUI::Pointer::Update(Engine& engine, glm::vec2 viewportSize, glm::vec2 
             button.state = mPressed == entity ? UIButtonState::Pressed : UIButtonState::Hover;
         }
     }
-    return target != entt::null || previousCapture != entt::null || mPressed != entt::null;
+    return modal || target != entt::null || previousCapture != entt::null || mPressed != entt::null;
 }
 
 void SceneUI::Pointer::Cancel(Engine& engine)
@@ -262,7 +276,9 @@ void SceneUI::Renderer::PrepareFonts(Engine& engine)
 void SceneUI::Renderer::Draw(Engine& engine, ImDrawList& draw, glm::vec2 origin, glm::vec2 viewportSize)
 {
     const auto& registry = engine.GetRegistry();
-    const auto layout = Layout(registry, viewportSize);
+    const auto mode = engine.IsScenePauseMenuOpen() ? LayoutMode::Paused :
+        (engine.IsPlaying() || engine.IsStandalone()) ? LayoutMode::Playing : LayoutMode::Edit;
+    const auto layout = Layout(registry, viewportSize, mode);
     draw.PushClipRect(ToImVec(origin), ToImVec(origin + viewportSize), true);
     for (const auto& element : layout)
     {
