@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "CrashReporter.h"
 #include "TextureBenchmark.h"
 #include "RenderSystem.h"
 #include "CameraControllerSystem.h"
@@ -605,6 +606,7 @@ bool Engine::RequestScene(const std::string& path, std::string& outError, bool r
     if (IsSceneLoading()) { outError = "A scene load is already in progress"; return false; }
     try
     {
+        CrashReporter::Record("Scene loading", path);
         auto pending = std::make_unique<PendingScene>();
         pending->result = std::make_shared<PendingScene::Result>();
         pending->restore = restore;
@@ -736,6 +738,7 @@ void Engine::PumpSceneLoading()
             }
             mSceneProgress.active = false;
             mStartupScene = false;
+            CrashReporter::Record("Scene loaded", mSceneProgress.path);
             std::cout << "Loaded scene from " << mSceneProgress.path << '\n';
             if (!pending.restore)
             {

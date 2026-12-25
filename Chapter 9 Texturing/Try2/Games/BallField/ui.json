@@ -94,10 +94,55 @@
               "action": "push:settings"
             },
             {
+              "id": "crashTests",
+              "template": "menuButton",
+              "text": { "en": "Crash tests", "ru": "Проверка сбоев" },
+              "action": "push:crashTests"
+            },
+            {
               "id": "quit",
               "template": "menuButton",
               "text": { "en": "Exit game", "ru": "Выйти из игры" },
               "action": "exit"
+            }
+          ]
+        }
+      ]
+    },
+    "crashTests": {
+      "transitionMs": 180,
+      "panels": [
+        {
+          "anchor": "center",
+          "width": 300,
+          "widgets": [
+            {
+              "id": "crashTestsTitle",
+              "text": { "en": "Selecting a crash ends the game", "ru": "Тестовый сбой закроет игру" }
+            },
+            {
+              "id": "crashAccessViolation",
+              "template": "menuButton",
+              "text": { "en": "Access violation", "ru": "Нарушение доступа" },
+              "action": "crash:access-violation"
+            },
+            {
+              "id": "crashDivideByZero",
+              "template": "menuButton",
+              "text": { "en": "Integer divide by zero", "ru": "Целочисленное деление на ноль" },
+              "action": "crash:divide-by-zero"
+            },
+            {
+              "id": "crashAssertionFailure",
+              "template": "menuButton",
+              "text": { "en": "Assertion failure", "ru": "Ошибка проверки условия" },
+              "action": "crash:assertion-failure"
+            },
+            {
+              "id": "crashTestsBack",
+              "template": "menuButton",
+              "text": { "en": "Back", "ru": "Назад" },
+              "action": "back"
             }
           ]
         }

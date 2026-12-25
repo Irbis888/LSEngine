@@ -140,11 +140,12 @@
       <AdditionalIncludeDirectories>$(SolutionDir)..\..\external\tracy\public;$(ProjectDir);$(SolutionDir)..\..\Common;$(IMGUI_WORKS)\src;$(IMGUI_WORKS)\ThirdParty\imgui;$(IMGUI_WORKS)\ThirdParty\imgui\backends;$(IMGUI_WORKS)\ThirdParty\ImGuizmo\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <LanguageStandard>stdcpp20</LanguageStandard>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
+      <DebugInformationFormat>ProgramDatabase</DebugInformationFormat>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
       <SubSystem>Console</SubSystem>
-      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <GenerateDebugInformation>DebugFull</GenerateDebugInformation>
       <AdditionalDependencies>assimp-vc143-mt.lib;Shlwapi.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
@@ -166,7 +167,9 @@
     <ClCompile Include="..\..\Common\DDSTextureLoader.cpp" />
     <ClCompile Include="..\..\Common\GameTimer.cpp" />
     <ClCompile Include="..\..\Common\MathHelper.cpp" />
-    <ClCompile Include="..\..\external\tracy\public\TracyClient.cpp" />
+    <ClCompile Include="..\..\external\tracy\public\TracyClient.cpp">
+      <PreprocessorDefinitions>TRACY_NO_CRASH_HANDLER;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="..\TexColumns\CustomBuffer.cpp" />
     <ClCompile Include="Application.cpp" />
     <ClCompile Include="GameUI.cpp" />
@@ -199,6 +202,9 @@
     <ClCompile Include="SceneFactory.cpp" />
     <ClCompile Include="SceneSerializer.cpp" />
     <ClCompile Include="Try2.cpp" />
+    <ClCompile Include="CrashReporter.cpp">
+      <PreprocessorDefinitions>LSENGINE_BUILD_ID="$(LSEngineBuildId)";LSENGINE_COMMIT_SHA="$(LSEngineCommitSha)";%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
     <ClCompile Include="World.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\src\ImGuiBridge.cpp" />
     <ClCompile Include="$(IMGUI_WORKS)\src\ImGuiPlatform.cpp" />
@@ -261,6 +267,7 @@
     <ClInclude Include="AnimationGraphJson.h" />
     <ClInclude Include="AnimationDemoController.h" />
     <ClInclude Include="SkeletalImport.h" />
+    <ClInclude Include="CrashReporter.h" />
     <ClInclude Include="SceneFactory.h" />
     <ClInclude Include="SceneSerializer.h" />
     <ClInclude Include="World.h" />
@@ -346,6 +353,9 @@
   <Target Name="EnableEditor" AfterTargets="Build">
     <Touch Files="$(TargetDir).imgui_on" AlwaysCreate="true" />
   </Target>
+  <PropertyGroup>
+    <LSEngineBuildId Condition="'$(LSEngineBuildId)'==''">local-unstamped</LSEngineBuildId>
+  </PropertyGroup>
   <Target Name="CopyRuntimeDependencies" AfterTargets="Build" Condition="'$(Platform)'=='x64'">
     <Copy SourceFiles="$(ProjectDir)dlls\assimp-vc143-mt.dll" DestinationFolder="$(TargetDir)" SkipUnchangedFiles="true" />
   </Target>

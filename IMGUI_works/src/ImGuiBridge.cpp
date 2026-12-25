@@ -117,7 +117,7 @@ namespace
         }
         io.ConfigDpiScaleFonts = true;
         io.IniFilename = nullptr;
-        const auto fontPath = AssetPaths::EngineRoot() / "../../IMGUI_works/Assets/Fonts/Roboto-Medium.ttf";
+        const auto fontPath = AssetPaths::EngineFontPath();
         if (!io.Fonts->AddFontFromFileTTF(AssetPaths::ToUtf8(fontPath).c_str(), 16.0f))
         {
             throw std::runtime_error("Bundled editor font is missing");

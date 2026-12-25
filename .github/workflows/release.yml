@@ -1,0 +1,164 @@
+name: Build and release LSEngine
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'lab5-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: ${{ !github.event.deleted }}
+    runs-on: windows-2025-vs2026
+    timeout-minutes: 30
+    outputs:
+      build_id: ${{ steps.build.outputs.build_id }}
+      commit_sha: ${{ steps.build.outputs.commit_sha }}
+      run_url: ${{ steps.build.outputs.run_url }}
+      artifact_name: ${{ steps.build.outputs.artifact_name }}
+    steps:
+      - name: Check out the triggering revision
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Set up native x64 MSBuild
+        uses: microsoft/setup-msbuild@v3
+        with:
+          msbuild-architecture: x64
+          vs-version: '[18.0,19.0)'
+
+      - name: Build Release x64 with symbols
+        id: build
+        shell: pwsh
+        run: |
+          $commitSha = git rev-parse --verify HEAD
+          if ($LASTEXITCODE -ne 0 -or $commitSha -notmatch '^[0-9a-f]{40}$') {
+              throw 'Could not resolve the checked-out commit SHA.'
+          }
+          $buildId = "$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $runUrl = "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID/attempts/$env:GITHUB_RUN_ATTEMPT"
+
+          msbuild 'Chapter 9 Texturing/Try2/Try2.sln' /m:1 /nodeReuse:false /nologo `
+              /p:Configuration=Release /p:Platform=x64 /p:PreferredToolArchitecture=x64 `
+              "/p:LSEngineBuildId=$buildId" "/p:LSEngineCommitSha=$commitSha"
+          if ($LASTEXITCODE -ne 0) {
+              throw "MSBuild failed with exit code $LASTEXITCODE."
+          }
+
+          $buildPath = 'Chapter 9 Texturing/Try2/x64/Release'
+          foreach ($fileName in 'Try2.exe', 'Try2.pdb', 'assimp-vc143-mt.dll') {
+              $filePath = Join-Path $buildPath $fileName
+              if (!(Test-Path -LiteralPath $filePath -PathType Leaf) -or
+                  (Get-Item -LiteralPath $filePath).Length -eq 0) {
+                  throw "Build output is missing or empty: $filePath"
+              }
+          }
+
+          "build_id=$buildId" >> $env:GITHUB_OUTPUT
+          "commit_sha=$commitSha" >> $env:GITHUB_OUTPUT
+          "run_url=$runUrl" >> $env:GITHUB_OUTPUT
+          "artifact_name=lse-release-$buildId" >> $env:GITHUB_OUTPUT
+
+      - name: Package the game and matching symbols
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          RELEASE_BUILD_ID: ${{ steps.build.outputs.build_id }}
+          RELEASE_COMMIT_SHA: ${{ steps.build.outputs.commit_sha }}
+        run: |
+          ./tools/PackageRelease.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'release') `
+              -BuildId $env:RELEASE_BUILD_ID -CommitSha $env:RELEASE_COMMIT_SHA
+
+      - name: Smoke-test the game ZIP
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          $zipPath = Join-Path $env:RUNNER_TEMP 'release/LSEngine-win-x64.zip'
+          ./tests/RunBallFieldTests.ps1 -ZipPath $zipPath -StartupSmoke
+
+      - name: Transfer the two ZIPs to the publication job
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.build.outputs.artifact_name }}
+          path: |
+            ${{ runner.temp }}/release/LSEngine-win-x64.zip
+            ${{ runner.temp }}/release/LSEngine-win-x64-symbols.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: lse-release-${{ github.ref }}
+    steps:
+      - name: Download the ZIPs from this build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: release
+
+      - name: Publish the tagged release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_BUILD_ID: ${{ needs.build.outputs.build_id }}
+          RELEASE_COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          RELEASE_RUN_URL: ${{ needs.build.outputs.run_url }}
+        run: |
+          $gameZip = 'release/LSEngine-win-x64.zip'
+          $symbolsZip = 'release/LSEngine-win-x64-symbols.zip'
+          foreach ($archive in $gameZip, $symbolsZip) {
+              if (!(Test-Path -LiteralPath $archive -PathType Leaf) -or
+                  (Get-Item -LiteralPath $archive).Length -eq 0) {
+                  throw "Release asset is missing or empty: $archive"
+              }
+          }
+
+          $tagName = [Uri]::EscapeDataString($env:GITHUB_REF_NAME)
+          $refJson = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tagName"
+          if ($LASTEXITCODE -ne 0) {
+              throw "Could not read the Git reference for tag '$env:GITHUB_REF_NAME'."
+          }
+          $tagTarget = ($refJson | ConvertFrom-Json).object
+          # An annotated tag refers to a tag object before reaching the commit.
+          while ($tagTarget.type -eq 'tag') {
+              $tagJson = gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$($tagTarget.sha)"
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Could not resolve annotated tag object '$($tagTarget.sha)'."
+              }
+              $tagTarget = ($tagJson | ConvertFrom-Json).object
+          }
+          if ($tagTarget.type -ne 'commit' -or $tagTarget.sha -cne $env:RELEASE_COMMIT_SHA) {
+              throw "Release tag '$env:GITHUB_REF_NAME' resolves to '$($tagTarget.sha)', expected commit '$env:RELEASE_COMMIT_SHA'."
+          }
+
+          @"
+          - Build ID: $env:RELEASE_BUILD_ID
+          - Commit SHA: $env:RELEASE_COMMIT_SHA
+          - [GitHub Actions build]($env:RELEASE_RUN_URL)
+
+          Extract the game ZIP into an empty folder and run Play.cmd.
+          The tester instructions are included in the game ZIP.
+          "@ | Set-Content -LiteralPath release-notes.md -Encoding utf8
+
+          gh release create $env:GITHUB_REF_NAME $gameZip $symbolsZip `
+              --repo $env:GITHUB_REPOSITORY --verify-tag --title $env:GITHUB_REF_NAME `
+              --notes-file release-notes.md
+          if ($LASTEXITCODE -ne 0) {
+              throw "GitHub Release publication failed with exit code $LASTEXITCODE."
+          }

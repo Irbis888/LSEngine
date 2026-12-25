@@ -72,6 +72,17 @@ fs::path AssetPaths::EngineRoot()
     if (valid(fs::current_path())) return fs::weakly_canonical(fs::current_path());
     throw std::runtime_error("Cannot find engine root (Scenes and Shaders/Default.hlsl)");
 }
+fs::path AssetPaths::EngineFontPath()
+{
+    const auto engineRoot = EngineRoot();
+    const auto bundledFont = engineRoot / "Assets/Fonts/Roboto-Medium.ttf";
+    if (fs::is_regular_file(bundledFont))
+    {
+        return bundledFont;
+    }
+    return engineRoot / "../../IMGUI_works/Assets/Fonts/Roboto-Medium.ttf";
+}
+
 fs::path AssetPaths::Resolve(const fs::path& root, const std::string& value)
 {
     if (value.empty() || value.find('\0') != std::string::npos) throw std::runtime_error("Empty/invalid asset path");

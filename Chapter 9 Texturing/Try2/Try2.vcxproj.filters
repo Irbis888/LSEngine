@@ -385,6 +385,12 @@
     <ClCompile Include="Try2.cpp">
       <Filter>Engine</Filter>
     </ClCompile>
+    <ClCompile Include="CrashReporter.cpp">
+      <Filter>Engine</Filter>
+    </ClCompile>
+    <ClInclude Include="CrashReporter.h">
+      <Filter>Engine</Filter>
+    </ClInclude>
     <ClCompile Include="World.cpp">
       <Filter>Engine</Filter>
     </ClCompile>
