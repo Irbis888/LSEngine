@@ -1096,6 +1096,7 @@ namespace
             rect.order = source.value("order", 0);
             rect.visible = source.value("visible", true);
             rect.blocksRaycast = source.value("blocksRaycast", false);
+            rect.pauseMenu = source.value("pauseMenu", false);
             if (!std::isfinite(rect.rotation))
             {
                 throw std::runtime_error("Non-finite UI rotation");
@@ -1156,6 +1157,10 @@ namespace
                 {"anchorMin", WriteUIVector(rect->anchorMin)}, {"anchorMax", WriteUIVector(rect->anchorMax)},
                 {"rotation", rect->rotation}, {"order", rect->order}, {"visible", rect->visible},
                 {"blocksRaycast", rect->blocksRaycast}};
+            if (rect->pauseMenu)
+            {
+                result["rectTransform"]["pauseMenu"] = true;
+            }
         }
         if (const auto* image = registry.try_get<UIImageComponent>(entity))
         {

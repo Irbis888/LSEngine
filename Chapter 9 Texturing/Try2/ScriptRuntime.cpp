@@ -10,6 +10,7 @@
 #include <lauxlib.h>
 #include <lualib.h>
 #include <DirectXMath.h>
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -150,6 +151,9 @@ struct ScriptRuntime::Impl
 	std::function<void(std::string_view, std::string)> uiPublisher;
     std::function<std::optional<glm::vec2>(glm::vec3)> uiProjection;
     std::function<bool(const std::string&, std::string&)> sceneLoader;
+    std::function<bool()> gameIsPaused;
+    std::function<bool(bool)> gameSetPaused;
+    std::function<bool()> gameQuit;
     bool destroying = false;
     std::unordered_map<entt::entity, std::unordered_set<entt::entity>> uiSubscribers;
 	uint32_t instructionLimit = 200000;
@@ -550,6 +554,33 @@ struct ScriptRuntime::Impl
         }
         lua_pushlstring(state, error.data(), error.size());
         return 2;
+    }
+
+    static int IsGamePaused(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        lua_pushboolean(state, runtime.gameIsPaused && runtime.gameIsPaused());
+        return 1;
+    }
+
+    template<bool Paused>
+    static int SetGamePaused(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        const bool accepted = !runtime.destroying && runtime.gameSetPaused && runtime.gameSetPaused(Paused);
+        lua_pushboolean(state, accepted);
+        return 1;
+    }
+
+    static int QuitGame(lua_State* state)
+    {
+        auto& runtime = Self(state);
+        runtime.RequireCallback();
+        const bool accepted = !runtime.destroying && runtime.gameQuit && runtime.gameQuit();
+        lua_pushboolean(state, accepted);
+        return 1;
     }
 
     static int WorldToScreen(lua_State* state)
@@ -986,6 +1017,12 @@ struct ScriptRuntime::Impl
         lua_newtable(state);
         Function("Load", Guard<LoadScene>);
         lua_setfield(state, env, "Scene");
+        lua_newtable(state);
+        Function("IsPaused", Guard<IsGamePaused>);
+        Function("Pause", Guard<SetGamePaused<true>>);
+        Function("Resume", Guard<SetGamePaused<false>>);
+        Function("Quit", Guard<QuitGame>);
+        lua_setfield(state, env, "Game");
 #if defined(LSENGINE_WITH_NAVIGATION)
         if (navigation && registry)
         {
@@ -1140,7 +1177,16 @@ void ScriptRuntime::SetSceneLoader(std::function<bool(const std::string&, std::s
     mImpl->sceneLoader = std::move(loader);
 }
 
-void ScriptRuntime::QueueUiClick(entt::entity button)
+void ScriptRuntime::SetGameControls(std::function<bool()> isPaused, std::function<bool(bool)> setPaused,
+    std::function<bool()> quit)
+{
+    mImpl->CheckThread();
+    mImpl->gameIsPaused = std::move(isPaused);
+    mImpl->gameSetPaused = std::move(setPaused);
+    mImpl->gameQuit = std::move(quit);
+}
+
+void ScriptRuntime::QueueUiClick(entt::entity button, bool pauseMenu)
 {
     auto& impl = *mImpl;
     impl.CheckThread();
@@ -1153,13 +1199,29 @@ void ScriptRuntime::QueueUiClick(entt::entity button)
     {
         targets.insert(found->second.begin(), found->second.end());
     }
+    const auto kind = pauseMenu ? EventKind::PauseUiClick : EventKind::UiClick;
+    size_t queued = pauseMenu ? static_cast<size_t>(std::count_if(impl.events.begin(), impl.events.end(),
+        [](const Event& event)
+        {
+            return event.kind == EventKind::PauseUiClick;
+        })) : impl.events.size();
     for (const auto target : targets)
     {
-        if (impl.registry->valid(target) && impl.registry->all_of<ScriptComponent>(target) && impl.events.size() < 4096)
+        if (impl.registry->valid(target) && impl.registry->all_of<ScriptComponent>(target) && queued < 4096)
         {
-            impl.events.push_back({impl.Ref(target), impl.Ref(button), "OnClick", {}});
+            impl.events.push_back({impl.Ref(target), impl.Ref(button), "OnClick", {}, kind});
+            ++queued;
         }
     }
+}
+
+void ScriptRuntime::DiscardUiClicks()
+{
+    mImpl->CheckThread();
+    std::erase_if(mImpl->events, [](const Event& event)
+    {
+        return event.kind != EventKind::Gameplay;
+    });
 }
 
 void ScriptRuntime::SetParticles(ParticleSystem* particles)
@@ -1314,9 +1376,37 @@ void ScriptRuntime::ClearCommands()
 	mImpl->CheckThread(); mImpl->events.clear(); mImpl->destructions.clear(); mImpl->spawns.clear();
     mImpl->uiSubscribers.clear();
 }
-std::deque<ScriptRuntime::Event> ScriptRuntime::TakeEvents()
+std::deque<ScriptRuntime::Event> ScriptRuntime::TakeEvents(bool pauseOnly)
 {
-	mImpl->CheckThread(); std::deque<Event> events; events.swap(mImpl->events); return events;
+    mImpl->CheckThread();
+    std::deque<Event> events;
+    std::deque<Event> retained;
+    for (auto& event : mImpl->events)
+    {
+        if (pauseOnly && event.kind == EventKind::Gameplay)
+        {
+            retained.push_back(std::move(event));
+        }
+        else if (pauseOnly == (event.kind == EventKind::PauseUiClick))
+        {
+            events.push_back(std::move(event));
+        }
+    }
+    mImpl->events.swap(retained);
+    return events;
+}
+
+void ScriptRuntime::ReturnGameplayEvents(std::deque<Event> events)
+{
+    mImpl->CheckThread();
+    // Keep previously queued game events ahead of events created by the current callback.
+    for (auto iterator = events.rbegin(); iterator != events.rend(); ++iterator)
+    {
+        if (iterator->kind == EventKind::Gameplay)
+        {
+            mImpl->events.push_front(std::move(*iterator));
+        }
+    }
 }
 std::vector<ScriptRuntime::EntityRef> ScriptRuntime::TakeDestructions()
 {

@@ -70,7 +70,7 @@ void Editor_DrawViewport(EditorContext& context)
     viewport.visible = texture != 0;
     viewport.hovered = ImGui::IsItemHovered();
     viewport.focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-    if (!ImGuizmo::IsUsing())
+    if (!ImGuizmo::IsUsing() && !context.engine->IsGameplayPaused())
     {
         viewport.ReadImageClick();
     }
@@ -83,6 +83,16 @@ void Editor_DrawViewport(EditorContext& context)
     ImGuiBridge::DrawSceneUI(viewport.imageMinimum.x, viewport.imageMinimum.y, imageSize.x, imageSize.y);
     Editor_RenderGizmo();
     ImGui::GetWindowDrawList()->PopClipRect();
+
+    if (context.engine->IsGameplayPaused() || (context.engine->IsPlaying() && context.engine->IsSceneLoading()))
+    {
+        viewport.sceneClick.reset();
+        viewport.scenePointer.reset();
+        viewport.pointerDown = false;
+        viewport.cameraCaptured = false;
+        ImGui::End();
+        return;
+    }
 
     const ImVec2 mousePosition = ImGui::GetMousePos();
     const bool gizmoActive = gizmoEnabled && (ImGuizmo::IsOver() || ImGuizmo::IsUsing());

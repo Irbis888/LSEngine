@@ -106,9 +106,12 @@ private:
     std::string mGameUIStartupScene;
     std::string mGameUIManifestScene;
     bool HasActiveGameUI() const;
+    bool mScenePauseEscapeCaptured = false;
+    bool HandleGameQuit();
     std::unique_ptr<EditorValidation> mEditorValidation;
     void AfterEditorUI() override
     {
+        mEngine->SetGameUIModal(HasActiveGameUI() && mGameUI->IsModal());
         if (!mEditorValidation)
         {
             return;
@@ -125,13 +128,22 @@ private:
             PostQuitMessage(2);
         }
     }
+    void BeforeOverlay() override
+    {
+        if (HasActiveGameUI() && mEngine->IsScenePauseMenuOpen() && !mMinimized && !mResizing)
+        {
+            // SceneUI's modal must be above the legacy HUD, not covered by it.
+            mGameUI->Draw(*mEngine, mClientWidth, mClientHeight);
+        }
+    }
     void AfterOverlay() override
     {
         if (HasActiveGameUI())
         {
             mGameUI->Tick(mEngine->GetScripts().IsHotReloadEnabled());
+            mEngine->SetGameUIModal(mGameUI->IsModal());
         }
-        if (HasActiveGameUI() && !mMinimized && !mResizing)
+        if (HasActiveGameUI() && !mEngine->IsScenePauseMenuOpen() && !mMinimized && !mResizing)
         {
             mGameUI->Draw(*mEngine, mClientWidth, mClientHeight);
         }
@@ -190,6 +202,7 @@ TestApp::~TestApp()
     if (mGameUI)
     {
         mEngine->GetScripts().GetRuntime().SetUiPublisher({});
+        mEngine->GetScripts().GetRuntime().SetGameControls({}, {}, {});
     }
 }
 
@@ -210,6 +223,27 @@ void TestApp::LoadGameUI(const std::filesystem::path& path, const std::string& m
     mGameUIStartupScene = AssetPaths::MakeProjectRelative(root, AssetPaths::ToUtf8(AssetPaths::Resolve(root, mGameScene)));
     mGameUIManifestScene = AssetPaths::MakeProjectRelative(root, AssetPaths::ToUtf8(AssetPaths::Resolve(root, manifestScene)));
     mGameUI = std::make_unique<GameUI>(path, *static_cast<D3DRenderAdapter*>(mRenderAdapter.get()));
+    mEngine->GetScripts().GetRuntime().SetGameControls(
+        [this] { return mEngine->IsGameplayPaused(); },
+        [this](bool paused)
+        {
+            if (mEngine->SetScenePauseMenuOpen(paused, paused && SceneUI::HasPauseMenu(mEngine->GetRegistry())))
+            {
+                return true;
+            }
+            if (!HasActiveGameUI() || !mEngine->IsPlaying() ||
+                mEngine->IsSceneLoading() || mEngine->IsQuitRequested() || mEngine->IsScenePauseMenuOpen())
+            {
+                return false;
+            }
+            if (!mGameUI->SetPaused(paused))
+            {
+                return false;
+            }
+            mEngine->SetGameUIModal(mGameUI->IsModal());
+            return true;
+        },
+        [this] { return mEngine->RequestQuit(); });
     mEngine->GetScripts().GetRuntime().SetUiPublisher([this](std::string_view key, std::string value)
     {
         if (HasActiveGameUI())
@@ -221,12 +255,78 @@ void TestApp::LoadGameUI(const std::filesystem::path& path, const std::string& m
 
 LRESULT TestApp::MsgProc(HWND window, UINT message, WPARAM key, LPARAM coordinates)
 {
+    if (mEngine)
+    {
+        mEngine->SetGameUIModal(HasActiveGameUI() && mGameUI->IsModal());
+        SynchronizeGameplayInput();
+        if (message == WM_LBUTTONDOWN)
+        {
+            mSuppressLeftRelease = false;
+        }
+        else if (message == WM_LBUTTONUP && mSuppressLeftRelease)
+        {
+            mSuppressLeftRelease = false;
+            if (ImGuiBridge::IsVisible())
+            {
+                ImGuiBridge::WndProcHandler(window, message, key, coordinates);
+            }
+            return 0;
+        }
+        if (message == WM_KILLFOCUS)
+        {
+            mScenePauseEscapeCaptured = false;
+        }
+        if (key == VK_ESCAPE && mScenePauseEscapeCaptured)
+        {
+            if (message == WM_KEYUP)
+            {
+                mScenePauseEscapeCaptured = false;
+                return 0;
+            }
+            if (message == WM_KEYDOWN && (coordinates & 0x40000000))
+            {
+                return 0;
+            }
+        }
+        if (message == WM_KEYUP && key == VK_ESCAPE && mEngine->IsPlaying() &&
+            (mEngine->IsScenePauseMenuOpen() || SceneUI::HasPauseMenu(mEngine->GetRegistry())))
+        {
+            // Focus loss may have cleared the capture flag before the key was released.
+            return 0;
+        }
+        if (message == WM_KEYDOWN && key == VK_ESCAPE && !(coordinates & 0x40000000) &&
+            mEngine->IsPlaying() && !mEngine->IsSceneLoading() &&
+            mEngine->ToggleScenePauseMenu(mEngine->IsScenePauseMenuOpen() || SceneUI::HasPauseMenu(mEngine->GetRegistry())))
+        {
+            mScenePauseEscapeCaptured = true;
+            SynchronizeGameplayInput();
+            return 0;
+        }
+        const bool loadingGame = mEngine->IsPlaying() && mEngine->IsSceneLoading();
+        if ((mEngine->IsScenePauseMenuOpen() || loadingGame || mEngine->IsQuitRequested()) &&
+            ((message >= WM_KEYFIRST && message <= WM_KEYLAST) ||
+             (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)))
+        {
+            // The in-process editor may still use its own widgets (e.g. Stop).
+            if (ImGuiBridge::IsVisible())
+            {
+                ImGuiBridge::WndProcHandler(window, message, key, coordinates);
+            }
+            else if (mEngine->IsScenePauseMenuOpen() && !loadingGame && !mEngine->IsQuitRequested())
+            {
+                RouteSceneUI(window, message, coordinates);
+            }
+            return 0;
+        }
+    }
     if (mSceneUIPointer.Captured() && RouteSceneUI(window, message, coordinates))
     {
         return 0;
     }
     if (HasActiveGameUI() && !mEngine->IsSceneLoading() && mGameUI->RouteInput(window, message, key, coordinates, mInput))
     {
+        mEngine->SetGameUIModal(mGameUI->IsModal());
+        SynchronizeGameplayInput();
         return 0;
     }
     if (RouteSceneUI(window, message, coordinates))
@@ -248,7 +348,7 @@ InputState TestApp::GameSmokeInput() const
 void TestApp::PhysicsUpdate(const FrameContext& context)
 {
 	ZoneScopedN("PhysicsUpdate");
-    if (HasActiveGameUI() && mGameUI->IsModal())
+    if (mEngine->IsGameplayPaused())
     {
         return;
     }
@@ -261,11 +361,42 @@ void TestApp::PhysicsUpdate(const FrameContext& context)
     }
     else mEngine->PhysicsUpdate(context);
 }
+bool TestApp::HandleGameQuit()
+{
+    if (!mEngine->IsQuitRequested())
+    {
+        return false;
+    }
+    // Called after the engine update returns: no Lua callback is on the stack.
+    if (mStandalone)
+    {
+        PostQuitMessage(0);
+    }
+    else
+    {
+        auto* editor = Editor_GetContext();
+        if (editor && editor->engine == mEngine.get() && editor->mode == EditorMode::Play)
+        {
+            EditorSceneIO::EndPlay(*editor);
+        }
+        else
+        {
+            std::string error;
+            mEngine->SetAnimationDemoSimulation(false, error);
+            mEngine->EndPlay();
+        }
+    }
+    SynchronizeGameplayInput();
+    return true;
+}
+
 void TestApp::Update(const FrameContext& context)
 {
 	ZoneScopedN("Update");
-    if (HasActiveGameUI() && mGameUI->IsModal() && !mEngine->IsSceneLoading())
+    if (mEngine->IsGameplayPaused())
     {
+        mEngine->Update(context);
+        HandleGameQuit();
         return;
     }
     if (mScriptSmoke || mGameSmoke || mTerrainValidation) mTimer.Start(); // Hidden validation still needs a ticking clock.
@@ -276,6 +407,10 @@ void TestApp::Update(const FrameContext& context)
         mEngine->Update(scripted);
     }
     else mEngine->Update(context);
+    if (HandleGameQuit() || mEngine->IsGameplayPaused())
+    {
+        return;
+    }
     if (mScriptSmoke) CheckScriptSmoke();
     if (mGameSmoke) CheckGameSmoke();
     if (!mPlayTitle.empty()) UpdatePlayWindowTitle();
@@ -297,7 +432,7 @@ void TestApp::Update(const FrameContext& context)
 void TestApp::Draw(const FrameContext& context)
 {
 	ZoneScopedN("Draw");
-    if (HasActiveGameUI() && !mEngine->IsSceneLoading())
+    if (HasActiveGameUI() && !mEngine->IsSceneLoading() && !mEngine->IsScenePauseMenuOpen())
     {
         mGameUI->ApplyCamera(*mEngine);
     }
@@ -344,6 +479,21 @@ void TestApp::CheckScriptSmoke()
             check(a.rotation == glm::vec3(0) && b.rotation == glm::vec3(0), "Edit/restored scene was changed by callbacks");
             EditorSceneIO::BeginPlay(*editor);
             check(mEngine->IsPlaying() && editor->mode == EditorMode::Play, "Actual editor Play failed");
+            auto& registry = mEngine->GetRegistry();
+            const auto pauseRoot = registry.create();
+            auto& pauseRect = registry.emplace<RectTransformComponent>(pauseRoot);
+            pauseRect.pauseMenu = true;
+            const auto sceneGeneration = mEngine->GetSceneGeneration();
+            MsgProc(mhMainWnd, WM_KEYDOWN, VK_ESCAPE, 0);
+            check(mEngine->IsScenePauseMenuOpen(), "Esc did not open the modal");
+            MsgProc(mhMainWnd, WM_KEYDOWN, VK_ESCAPE, 0x40000000);
+            check(mEngine->IsScenePauseMenuOpen(), "Esc auto-repeat closed the modal");
+            MsgProc(mhMainWnd, WM_KEYUP, VK_ESCAPE, 0);
+            MsgProc(mhMainWnd, WM_KEYDOWN, VK_ESCAPE, 0);
+            MsgProc(mhMainWnd, WM_KEYUP, VK_ESCAPE, 0);
+            check(!mEngine->IsGameplayPaused() && mEngine->GetSceneGeneration() == sceneGeneration,
+                "Second Esc did not resume the same scene");
+            registry.destroy(pauseRoot);
             ++mScriptSmokeStage;
             mScriptSmokeFrames = 0;
         }
@@ -353,14 +503,21 @@ void TestApp::CheckScriptSmoke()
             if (++mScriptSmokeFrames < 120) return;
             check(a.rotation.y > 0 && a.rotation.x == 0 && b.rotation.x < 0 && b.rotation.y == 0,
                 "Application did not run independent spinner instances");
-            EditorSceneIO::EndPlay(*editor);
+            if (mScriptSmokeStage == 4)
+            {
+                check(mEngine->RequestQuit() && HandleGameQuit(), "Game.Quit request did not reach the editor");
+            }
+            else
+            {
+                EditorSceneIO::EndPlay(*editor);
+            }
             check(!mEngine->IsPlaying() && editor->mode == EditorMode::Edit, "Actual editor Stop failed");
             mScriptSmokeStage = mScriptSmokeStage == 2 ? 3 : 5;
         }
         else if (mScriptSmokeStage == 5)
         {
             check(a.rotation == glm::vec3(0) && b.rotation == glm::vec3(0), "Second Stop did not restore the snapshot");
-            std::cout << "APP_LUA_SMOKE_PASS: actual Application + D3D12 + editor + Lua demo + Play/Stop/Play/Stop" << std::endl;
+            std::cout << "APP_LUA_SMOKE_PASS: actual Application + D3D12 + editor + Lua demo + Esc + Play/Stop/Play/Quit" << std::endl;
             mScriptSmoke = false;
             PostQuitMessage(0);
         }
@@ -388,7 +545,8 @@ void TestApp::UpdatePlayWindowTitle()
     }
     else if (mEngine->IsPlaying())
     {
-        const auto controls = HasActiveGameUI() ? L" | Esc pauses" : L" | Esc closes";
+        const auto controls = HasActiveGameUI() || SceneUI::HasPauseMenu(mEngine->GetRegistry()) ?
+            L" | Esc pauses" : L" | Esc closes";
         const auto title = AssetPaths::FromUtf8(mEngine->GetProject().name).wstring() + L" | Play: " +
             AssetPaths::FromUtf8(mEngine->GetScenePath()).stem().wstring();
         SetWindowTextW(mhMainWnd, (title + controls).c_str());
@@ -750,7 +908,11 @@ void TestApp::CheckGameSmoke()
             if (mConfettiMax == 0 || !mConfettiCleared) throw std::runtime_error("Goal confetti was not spawned and removed");
             if (mConfettiSpread < .5f) throw std::runtime_error("Confetti did not spread: particles share the same trajectory");
             std::cout << "GAME_SMOKE_PASS: standalone, Lua controls, two players, ball pushed into goal, kickoff, prefab spawn/destroy, static field/borders/goals; max_ball_x=" << mBallMaxX << " confetti=" << mConfettiMax << " confetti_spread=" << mConfettiSpread << std::endl;
-            mGameSmoke = false; PostQuitMessage(0);
+            mGameSmoke = false;
+            if (!mEngine->RequestQuit() || !HandleGameQuit())
+            {
+                throw std::runtime_error("Standalone game quit request failed");
+            }
         }
     }
     catch (const std::exception& error) { std::cerr << "GAME_SMOKE_FAIL: " << error.what() << std::endl; mGameSmoke = false; PostQuitMessage(2); }

@@ -1,7 +1,8 @@
 param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Debug',
-    [switch]$Navigation
+    [switch]$Navigation,
+    [switch]$PauseLayoutOnly
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
@@ -43,5 +44,9 @@ $compilerArgs += @('/link', (Join-Path $repo "external/enkiTS/.build/x64/$Config
 & cl.exe @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw 'UI component test did not compile' }
 $env:PATH = (Join-Path $project 'dlls') + ';' + $env:PATH
-& (Join-Path $output 'SceneUIComponentTests.exe') $project $output
+$testArgs = @($project, $output)
+if ($PauseLayoutOnly) {
+    $testArgs = @('--pause-layout-only')
+}
+& (Join-Path $output 'SceneUIComponentTests.exe') @testArgs
 if ($LASTEXITCODE -ne 0) { throw 'UI component test failed' }

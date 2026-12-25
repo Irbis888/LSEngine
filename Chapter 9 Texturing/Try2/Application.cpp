@@ -3,6 +3,7 @@
 #include "FrameBenchmark.h"
 #include "ImGuiBridge.h"
 #include "Editor/EditorContext.h"
+#include <imgui.h>
 #include <WindowsX.h>
 #include <wrl.h>
 
@@ -92,6 +93,7 @@ int Application::Run()
 {
 	MSG msg = { 0 };
     std::chrono::steady_clock::time_point previousFrame;
+    bool modalTimerPaused = false;
 
 	mTimer.Reset();
 	float accumulator = 0.0f; // physics timer
@@ -109,7 +111,25 @@ int Application::Run()
 		{
 			ZoneScopedN("Engine frame CPU");
 			FrameBenchmark::Instance().FrameBoundary();
-			mTimer.Tick();
+            const bool modalActive = mEngine && mEngine->IsGameplayPaused();
+            if (SynchronizeGameplayInput())
+            {
+                accumulator = 0.0f;
+            }
+            if (modalActive)
+            {
+                mTimer.Stop();
+                modalTimerPaused = true;
+            }
+            else if (modalTimerPaused)
+            {
+                if (!mAppPaused)
+                {
+                    mTimer.Start();
+                }
+                modalTimerPaused = false;
+            }
+            mTimer.Tick();
             const auto frameNow = std::chrono::steady_clock::now();
             if (previousFrame.time_since_epoch().count())
                 TracyPlot("Frame interval ms", (std::chrono::duration<double, std::milli>(frameNow - previousFrame).count()));
@@ -139,6 +159,10 @@ int Application::Run()
                 ImGuiBridge::BeginFrame(mFrameContext);
                 ImGuiBridge::RenderEditorUI(mFrameContext);
                 AfterEditorUI();
+                if (SynchronizeGameplayInput())
+                {
+                    accumulator = 0.0f;
+                }
                 const bool editorVisible = ImGuiBridge::IsVisible();
                 const auto& viewport = Editor_GetContext()->viewport;
                 const bool sceneVisible = !editorVisible || viewport.visible || viewport.animationPreviewVisible;
@@ -148,8 +172,40 @@ int Application::Run()
                 const bool cursorOverWindow = cursorSampled && GetAncestor(WindowFromPoint(cursor), GA_ROOT) == mhMainWnd;
                 const bool cursorInClientCoordinates = cursorSampled && ScreenToClient(mhMainWnd, &cursor);
                 const bool pointerAvailable = cursorOverWindow && cursorInClientCoordinates;
-                bool sceneUIBlocked = false;
-                if (mEngine && !editorVisible)
+                const bool gameplayPaused = mEngine && mEngine->IsGameplayPaused();
+                const bool loadingGame = mEngine && mEngine->IsPlaying() && mEngine->IsSceneLoading();
+                bool sceneUIBlocked = gameplayPaused || loadingGame;
+                if (sceneUIBlocked)
+                {
+                    // Time spent in the modal is discarded, not simulated on resume.
+                    accumulator = 0.0f;
+                    mFrameContext.input = {};
+                    mInput = {};
+                    mSceneUIConsumed = false;
+                    if (mEngine->IsScenePauseMenuOpen() && !loadingGame)
+                    {
+                        if (editorVisible)
+                        {
+                            // ImGui viewport coordinates match the SceneUI drawing rectangle.
+                            const auto mouse = ImGui::GetMousePos();
+                            const glm::vec2 viewportSize(viewport.imageMaximum.x - viewport.imageMinimum.x,
+                                viewport.imageMaximum.y - viewport.imageMinimum.y);
+                            const bool inside = viewport.visible && viewport.hovered && !ImGui::GetIO().AppFocusLost;
+                            const glm::vec2 point = inside ?
+                                glm::vec2(mouse.x - viewport.imageMinimum.x, mouse.y - viewport.imageMinimum.y) : glm::vec2(-1.0f);
+                            mSceneUIPointer.Update(*mEngine, viewportSize, point,
+                                inside && ImGui::IsMouseClicked(ImGuiMouseButton_Left),
+                                ImGui::IsMouseReleased(ImGuiMouseButton_Left), ImGui::IsMouseDown(ImGuiMouseButton_Left));
+                        }
+                        else
+                        {
+                            const glm::vec2 point = pointerAvailable ? glm::vec2(cursor.x, cursor.y) : glm::vec2(-1.0f);
+                            mSceneUIPointer.Update(*mEngine, glm::vec2(mClientWidth, mClientHeight), point,
+                                false, false, mSceneUIPointer.Captured());
+                        }
+                    }
+                }
+                else if (mEngine && !editorVisible)
                 {
                     // Route scene UI and the 3D pointer using the same client-space sample.
                     const glm::vec2 point = pointerAvailable ? glm::vec2(cursor.x, cursor.y) : glm::vec2(-1.0f);
@@ -184,7 +240,7 @@ int Application::Run()
                 }
                 if (editorVisible)
                 {
-                    if (sceneVisible && viewport.sceneClick && viewport.width && viewport.height)
+                    if (!sceneUIBlocked && sceneVisible && viewport.sceneClick && viewport.width && viewport.height)
                     {
                         const float aspectRatio = static_cast<float>(viewport.width) / viewport.height;
                         mFrameContext.click = ViewportClick{*viewport.sceneClick, aspectRatio};
@@ -205,14 +261,24 @@ int Application::Run()
                     PhysicsUpdate(mFrameContext);
                     accumulator -= fixed_dt;
                     steps++;
+                    if (SynchronizeGameplayInput())
+                    {
+                        accumulator = 0.0f;
+                        break;
+                    }
                 }
                 Update(mFrameContext);
+                if (SynchronizeGameplayInput())
+                {
+                    accumulator = 0.0f;
+                }
                 mRenderAdapter->BeginScene(editorVisible, sceneVisible);
                 if (sceneVisible)
                 {
                     Draw(mFrameContext);
                 }
                 mRenderAdapter->EndScene();
+                BeforeOverlay();
 				ImGuiBridge::RenderOverlay(static_cast<D3DRenderAdapter*>(mRenderAdapter.get()));
                 AfterOverlay();
 				mRenderAdapter->EndFrame();
@@ -267,6 +333,31 @@ void Application::OnResize()
 	ImGuiBridge::OnResize();
 }
 
+bool Application::SynchronizeGameplayInput()
+{
+    if (!mEngine || mGameplayInputGeneration == mEngine->GetGameplayInputGeneration())
+    {
+        return false;
+    }
+    mGameplayInputGeneration = mEngine->GetGameplayInputGeneration();
+    if (mSceneUIPointer.Captured() || mInput.mouseButtons[0] || GetKeyState(VK_LBUTTON) < 0)
+    {
+        mSuppressLeftRelease = true;
+    }
+    mSceneUIPointer.Cancel(*mEngine);
+    mInput = {};
+    mFrameContext.input = {};
+    mFrameContext.click.reset();
+    mFrameContext.pointer.reset();
+    mFrameContext.edgeScrollPointer.reset();
+    mSceneUIConsumed = true;
+    if (GetCapture() == mhMainWnd)
+    {
+        ReleaseCapture();
+    }
+    return true;
+}
+
 bool Application::RouteSceneUI(HWND window, UINT message, LPARAM coordinates)
 {
     if (!mEngine || ImGuiBridge::IsVisible())
@@ -296,7 +387,7 @@ bool Application::RouteSceneUI(HWND window, UINT message, LPARAM coordinates)
         mSceneUIConsumed = true;
         return true;
     }
-    if (up && captured)
+    if (up && (captured || (mEngine->IsScenePauseMenuOpen() && blocked)))
     {
         if (GetCapture() == window)
         {
@@ -329,7 +420,10 @@ LRESULT Application::MsgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 		else
 		{
 			mAppPaused = false;
-			mTimer.Start();
+            if (!mEngine || !mEngine->IsGameplayPaused())
+            {
+                mTimer.Start();
+            }
 		}
 		return 0;
 
@@ -402,7 +496,10 @@ LRESULT Application::MsgProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam)
 	case WM_EXITSIZEMOVE:
 		mAppPaused = false;
 		mResizing = false;
-		mTimer.Start();
+        if (!mEngine || !mEngine->IsGameplayPaused())
+        {
+            mTimer.Start();
+        }
 		OnResize();
 		return 0;
 

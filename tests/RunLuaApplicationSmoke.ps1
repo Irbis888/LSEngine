@@ -26,7 +26,7 @@ try {
     if ($process.ExitCode -ne 0 -or $stdout -notmatch 'APP_LUA_SMOKE_PASS') {
         throw "Application smoke failed ($($process.ExitCode))`n$stdout`n$stderr"
     }
-    Write-Output "PASS: $Configuration actual Application, D3D12, editor handlers, Lua demo, Play/Stop/Play/Stop; unrelated working directory; no external Lua installation"
+    Write-Output "PASS: $Configuration actual Application, D3D12, editor handlers, Lua demo, Esc, Play/Stop/Play/Quit; unrelated working directory; no external Lua installation"
 } finally {
     if ($process -and !$process.HasExited) { $process.Kill(); $process.WaitForExit() }
     foreach ($path in @($snapshot, $ini)) {

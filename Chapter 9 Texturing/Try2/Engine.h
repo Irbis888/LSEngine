@@ -30,6 +30,17 @@ private:
     uint64_t mSceneGeneration = 1;
     bool mStartupScene = false;
     bool mStandalone = false;
+    enum class ModalPause
+    {
+        None,
+        GameUI,
+        SceneUI
+    };
+    ModalPause mModalPause = ModalPause::None;
+    uint64_t mGameplayInputGeneration = 1;
+    bool mQuitRequested = false;
+    void InvalidateGameplayInput();
+    void ChangeModalPause(ModalPause pause);
 
     std::filesystem::path mAssetRoot;
     ProjectInfo mProject; // Settings of the project at mAssetRoot (file is empty without a .lsproject).
@@ -108,6 +119,20 @@ public:
     bool BeginPlay(std::string& outError);
     void EndPlay();
     bool IsPlaying() const;
+    bool IsGameplayPaused() const;
+    bool IsScenePauseMenuOpen() const;
+    bool ToggleScenePauseMenu(bool hasPauseMenu);
+    bool SetScenePauseMenuOpen(bool open, bool hasPauseMenu);
+    void SetGameUIModal(bool modal);
+    uint64_t GetGameplayInputGeneration() const
+    {
+        return mGameplayInputGeneration;
+    }
+    bool RequestQuit();
+    bool IsQuitRequested() const
+    {
+        return mQuitRequested;
+    }
     ParticleSystem& GetParticles() { return mParticles; }
     AnimationSystem& GetAnimation()
     {

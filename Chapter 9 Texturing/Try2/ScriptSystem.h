@@ -25,6 +25,9 @@ public:
     bool IsPlaying() const { return mPlaying; }
     void Update(entt::registry& registry, const FrameContext& context) override;
     void FixedUpdate(const FrameContext& context);
+    void UpdatePausedUI();
+    void SetExecutionGate(std::function<bool()> gameplayAllowed, std::function<bool()> pauseUiAllowed,
+        std::function<uint64_t()> inputGeneration);
     const ScriptRuntime::Description& Describe(const std::string& path, bool reload = false);
     std::string GetStatus(entt::entity entity) const;
     std::string GetError(entt::entity entity) const;
@@ -56,7 +59,9 @@ private:
     void ReloadScript(const std::string& path, std::string source);
     void Notify(const std::string& message, bool error);
     void Sync();
-    void DeliverEvents();
+    void DeliverEvents(bool pauseOnly = false);
+    bool CanRunGameplay() const;
+    bool CanRunPausedUI() const;
     void FlushDestructions();
     void FlushSpawns();
     void DiscardSpawns();
@@ -64,6 +69,9 @@ private:
     void DestroyAll();
     void Disconnect();
     ScriptRuntime mRuntime;
+    std::function<bool()> mGameplayAllowed;
+    std::function<bool()> mPauseUiAllowed;
+    std::function<uint64_t()> mInputGeneration;
     entt::registry* mRegistry = nullptr;
     ResourceManager* mResources = nullptr;
     bool mPlaying = false, mReady = true, mStopping = false;

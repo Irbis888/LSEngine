@@ -14,6 +14,7 @@ public:
     ~GameUI();
 
     bool IsModal() const { return mStack.size() > 1; }
+    bool SetPaused(bool paused);
     bool RouteInput(HWND window, UINT message, WPARAM key, LPARAM coordinates, InputState& gameInput);
     void Publish(std::string_view key, std::string value);
     void ApplyCamera(Engine& engine);
