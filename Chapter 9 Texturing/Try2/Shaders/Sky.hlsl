@@ -12,7 +12,9 @@ float4 ShadeSky(SurfaceInterpolants input)
         sky = DecodeSRGB(sky);
     }
     const float horizon = 1.0f - smoothstep(0.0f, 0.5f, ray.y);
-    return float4(EncodeSRGB(lerp(sky, BaseColorFactor.rgb, 0.18f * horizon)), 1.0f);
+    const float3 luminanceWeights = float3(0.2126f, 0.7152f, 0.0722f);
+    const float brightness = clamp(dot(BaseColorFactor.rgb, luminanceWeights) / 0.386f, 0.07f, 1.1f);
+    return float4(EncodeSRGB(lerp(sky * brightness, BaseColorFactor.rgb, 0.28f + 0.32f * horizon)), 1.0f);
 }
 
 #ifdef EDITOR_VIEWPORT

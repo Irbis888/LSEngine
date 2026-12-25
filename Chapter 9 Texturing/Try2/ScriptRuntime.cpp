@@ -10,6 +10,8 @@
 #include <lauxlib.h>
 #include <lualib.h>
 #include <DirectXMath.h>
+#include <Windows.h>
+#include <mmsystem.h>
 #include <algorithm>
 #include <cmath>
 #include <fstream>
@@ -18,6 +20,8 @@
 #include <sstream>
 #include <stdexcept>
 #include <unordered_set>
+
+#pragma comment(lib, "winmm.lib")
 
 namespace
 {
@@ -146,6 +150,7 @@ struct ScriptRuntime::Impl
     std::optional<ViewportPointer> pointer;
     std::optional<glm::vec2> edgeScrollPointer;
     ResourceManager* resources = nullptr;
+    entt::entity musicOwner = entt::null;
     TerrainSystem* terrain = nullptr;
     std::unordered_map<entt::entity, entt::entity> hoveredEntities;
 	std::function<void(std::string_view, std::string)> uiPublisher;
@@ -182,7 +187,20 @@ struct ScriptRuntime::Impl
 		luaL_requiref(state, "utf8", luaopen_utf8, 1); lua_pop(state, 1);
 		RegisterTypes();
 	}
-	~Impl() { lua_close(state); }
+    ~Impl()
+    {
+        StopMusic(musicOwner);
+        lua_close(state);
+    }
+
+    void StopMusic(entt::entity entity)
+    {
+        if (musicOwner != entt::null && musicOwner == entity)
+        {
+            PlaySoundW(nullptr, nullptr, 0);
+            musicOwner = entt::null;
+        }
+    }
 	void CheckThread() const
 	{
 		if (std::this_thread::get_id() != owner) throw std::logic_error("Lua runtime is main-thread only");
@@ -415,6 +433,62 @@ struct ScriptRuntime::Impl
         auto& self = Self(state);
         self.ComponentOf<UITextComponent>(self.Entity(state)).text = String(state, 2);
         return 0;
+    }
+
+    static int SetUIRotation(lua_State* state)
+    {
+        auto& self = Self(state);
+        auto& rectangle = self.ComponentOf<RectTransformComponent>(self.Entity(state));
+        rectangle.rotation = Float(state, 2);
+        return 0;
+    }
+
+    static int SetLightColor(lua_State* state)
+    {
+        auto& self = Self(state);
+        const auto entity = self.Entity(state);
+        const auto color = glm::clamp(Vector(state, 2), glm::vec3(0), glm::vec3(1));
+        if (auto* sunlight = self.registry->try_get<DirectionalLightComponent>(entity))
+        {
+            sunlight->color = color;
+        }
+        else
+        {
+            self.ComponentOf<AmbientLightComponent>(entity).color = color;
+        }
+        return 0;
+    }
+
+    static int SetMaterialTint(lua_State* state)
+    {
+        auto& self = Self(state);
+        const auto material = self.ComponentOf<MaterialComponent>(self.Entity(state)).material;
+        if (self.resources && self.resources->TryGetMaterial(material))
+        {
+            const auto color = glm::clamp(Vector(state, 2), glm::vec3(0), glm::vec3(1));
+            auto& baseColor = self.resources->GetMaterial(material).parameters.baseColor;
+            baseColor = glm::vec4(color, baseColor.a);
+        }
+        return 0;
+    }
+
+    static int PlayMusicLoop(lua_State* state)
+    {
+        auto& self = Self(state);
+        self.RequireCallback();
+        const auto path = self.root / AssetPaths::FromUtf8(String(state, 1));
+        if (!AssetPaths::IsInside(self.root, path) || !std::filesystem::is_regular_file(path) ||
+            path.extension() != L".wav")
+        {
+            throw std::runtime_error("Music.PlayLoop requires a local project WAV file");
+        }
+        const bool playing = PlaySoundW(path.c_str(), nullptr, SND_FILENAME | SND_ASYNC | SND_LOOP | SND_NODEFAULT);
+        if (playing)
+        {
+            self.musicOwner = self.current;
+        }
+        lua_pushboolean(state, playing);
+        return 1;
     }
 
     static int SetUIModelPreview(lua_State* state)
@@ -848,6 +922,8 @@ struct ScriptRuntime::Impl
         Function("GetAnimationTime", Guard<AnimationTime>);
         Function("GetAnimationState", Guard<AnimationState>);
         Function("GetGroundBelow", Guard<GroundBelow>);
+        Function("SetLightColor", Guard<SetLightColor>);
+        Function("SetMaterialTint", Guard<SetMaterialTint>);
 		lua_pop(state, 1);
 	}
     static int PlayAnimationClip(lua_State* state)
@@ -1019,6 +1095,7 @@ struct ScriptRuntime::Impl
         Function("SetInteractable", Guard<SetUIInteractable>);
         Function("SetPosition", Guard<SetUIRect<false>>);
         Function("SetSize", Guard<SetUIRect<true>>);
+        Function("SetRotation", Guard<SetUIRotation>);
         Function("Subscribe", Guard<SubscribeUI>);
         Function("Unsubscribe", Guard<UnsubscribeUI>);
         Function("WorldToScreen", Guard<WorldToScreen>);
@@ -1032,6 +1109,9 @@ struct ScriptRuntime::Impl
         Function("Resume", Guard<SetGamePaused<false>>);
         Function("Quit", Guard<QuitGame>);
         lua_setfield(state, env, "Game");
+        lua_newtable(state);
+        Function("PlayLoop", Guard<PlayMusicLoop>);
+        lua_setfield(state, env, "Music");
 #if defined(LSENGINE_WITH_NAVIGATION)
         if (navigation && registry)
         {
@@ -1373,6 +1453,7 @@ bool ScriptRuntime::Call(Instance& instance, const char* callback, float dt, con
 void ScriptRuntime::Release(Instance& instance)
 {
 	mImpl->CheckThread();
+    mImpl->StopMusic(instance.entity);
     for (auto& [button, subscribers] : mImpl->uiSubscribers)
     {
         subscribers.erase(instance.entity);
