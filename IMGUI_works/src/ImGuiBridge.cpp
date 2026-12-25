@@ -321,6 +321,10 @@ void ImGuiBridge::RenderOverlay(D3DRenderAdapter* adapter)
         const auto size = ImGui::GetIO().DisplaySize;
         g_SceneUI.Draw(*g_Engine, *ImGui::GetBackgroundDrawList(), {0, 0}, {size.x, size.y});
     }
+    if (g_Engine)
+    {
+        g_SceneUI.RenderCharacterPreview(*g_Engine);
+    }
     ImGui::Render();
     g_FrameActive = false;
     ImDrawData* drawData = ImGui::GetDrawData();

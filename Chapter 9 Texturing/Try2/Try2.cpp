@@ -276,6 +276,15 @@ LRESULT TestApp::MsgProc(HWND window, UINT message, WPARAM key, LPARAM coordinat
         {
             mScenePauseEscapeCaptured = false;
         }
+        if (key == VK_SPACE && (message == WM_KEYDOWN || message == WM_KEYUP) && mEngine->IsPlaying() &&
+            !ImGuiBridge::IsVisible() && SceneUI::IndexRectIds(mEngine->GetRegistry()).contains("HUD.TacticalPause"))
+        {
+            if (message == WM_KEYDOWN && !(coordinates & 0x40000000) && mEngine->ToggleTacticalPause())
+            {
+                SynchronizeGameplayInput();
+            }
+            return 0;
+        }
         if (key == VK_ESCAPE && mScenePauseEscapeCaptured)
         {
             if (message == WM_KEYUP)
@@ -303,7 +312,8 @@ LRESULT TestApp::MsgProc(HWND window, UINT message, WPARAM key, LPARAM coordinat
             return 0;
         }
         const bool loadingGame = mEngine->IsPlaying() && mEngine->IsSceneLoading();
-        if ((mEngine->IsScenePauseMenuOpen() || loadingGame || mEngine->IsQuitRequested()) &&
+        if ((mEngine->IsScenePauseMenuOpen() || mEngine->IsTacticallyPaused() ||
+            loadingGame || mEngine->IsQuitRequested()) &&
             ((message >= WM_KEYFIRST && message <= WM_KEYLAST) ||
              (message >= WM_MOUSEFIRST && message <= WM_MOUSELAST)))
         {

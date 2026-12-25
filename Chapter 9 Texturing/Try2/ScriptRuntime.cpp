@@ -417,6 +417,14 @@ struct ScriptRuntime::Impl
         return 0;
     }
 
+    static int SetUIModelPreview(lua_State* state)
+    {
+        auto& self = Self(state);
+        auto& image = self.ComponentOf<UIImageComponent>(self.Entity(state));
+        image.previewEntity = lua_isnoneornil(state, 2) ? entt::null : self.Entity(state, 2);
+        return 0;
+    }
+
     static UIVisual& Visual(lua_State* state, int stateIndex)
     {
         auto& self = Self(state);
@@ -1003,6 +1011,7 @@ struct ScriptRuntime::Impl
         lua_newtable(state);
         Function("FindByName", Guard<FindUI>);
         Function("SetText", Guard<SetUIText>);
+        Function("SetModelPreview", Guard<SetUIModelPreview>);
         Function("SetTexture", Guard<SetUITexture>);
         Function("SetColor", Guard<SetUIColor>);
         Function("SetOpacity", Guard<SetUIOpacity>);

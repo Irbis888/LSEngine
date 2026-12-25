@@ -230,6 +230,35 @@ namespace Navigation::ScriptBindings
             return 1;
         }
 
+        int SetFollowerMotion(lua_State* state)
+        {
+            BindingContext& context = Context(state);
+            const entt::entity entity = context.readEntity(state, 1);
+            const auto speed = static_cast<float>(luaL_checknumber(state, 2));
+            const bool enabled = lua_toboolean(state, 3) != 0;
+            auto* follower = context.registry->try_get<NavMeshFollowerComponent>(entity);
+            if (!follower || !std::isfinite(speed) || speed <= 0.0f)
+            {
+                throw std::runtime_error("Nav.SetFollowerMotion requires a follower and a positive speed");
+            }
+            follower->speed = speed;
+            follower->enabled = enabled;
+            return 0;
+        }
+
+        int DisableAgent(lua_State* state)
+        {
+            BindingContext& context = Context(state);
+            const entt::entity entity = context.readEntity(state, 1);
+            context.navigation->Cancel(entity);
+            if (auto* follower = context.registry->try_get<NavMeshFollowerComponent>(entity))
+            {
+                follower->enabled = false;
+                follower->avoidAgents = false;
+            }
+            return 0;
+        }
+
         int GetPathStatus(lua_State* state)
         {
             BindingContext& context = Context(state);
@@ -317,6 +346,8 @@ namespace Navigation::ScriptBindings
         lua_newtable(state);
         Function(state, "SetDestination", Guard<SetDestination>);
         Function(state, "Cancel", Guard<Cancel>);
+        Function(state, "DisableAgent", Guard<DisableAgent>);
+        Function(state, "SetFollowerMotion", Guard<SetFollowerMotion>);
         Function(state, "GetPathStatus", Guard<GetPathStatus>);
         Function(state, "GetPath", Guard<GetPath>);
         Function(state, "FindPath", Guard<FindPath>);

@@ -78,6 +78,8 @@ public:
     void DrawMaterialPreview(MeshID mesh, float rotation) override;
     uint64_t MeshPreviewTexture() override;
     void DrawMeshPreview(const MeshPreview& preview) override;
+    uint64_t CharacterPreviewTexture() override;
+    void DrawCharacterPreview(const MeshPreview& preview) override;
     void QueueMeshUpload(MeshID mesh) override;
     void GenerateThumbnail(const MeshPreview& preview, bool sphere, const std::string& key);
     bool PollThumbnail(std::string& key, std::vector<uint8_t>& pixels);
@@ -200,10 +202,12 @@ private:
     std::vector<std::unique_ptr<tracy::D3D12ZoneScope>> mTracyGpuZones;
 #endif
     int mGpuRegionDepth = 0;
-    std::unique_ptr<EditorTarget> CreateEditorTarget(uint32_t width, uint32_t height, UINT srvIndex, bool picking);
+    std::unique_ptr<EditorTarget> CreateEditorTarget(uint32_t width, uint32_t height, UINT srvIndex, bool picking,
+        bool preserveAlpha = false);
     std::unique_ptr<EditorTarget> mEditorTarget;
     std::unique_ptr<EditorTarget> mMaterialPreview;
     std::unique_ptr<EditorTarget> mMeshPreview;
+    std::unique_ptr<EditorTarget> mCharacterPreview;
     std::unique_ptr<EditorTarget> mThumbnailTarget;
     struct ThumbnailReadback
     {
@@ -223,7 +227,8 @@ private:
     void PumpThumbnailUploads();
     const EditorTarget* mActivePreviewTarget = nullptr;
     MeshPreviewMode mPreviewMode = MeshPreviewMode::Lit;
-    void RenderPreview(EditorTarget& target, UINT passIndex, const MeshPreview& preview, bool materialSphere);
+    void RenderPreview(EditorTarget& target, UINT passIndex, const MeshPreview& preview, bool materialSphere,
+        bool transparent = false);
     UINT mPassConstantIndex = 0;
     std::deque<std::unique_ptr<EditorTarget>> mRetiredEditorTargets;
     std::vector<UINT> mFreeEditorDescriptors;

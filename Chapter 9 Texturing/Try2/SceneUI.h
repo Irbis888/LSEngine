@@ -41,6 +41,7 @@ struct UIImageComponent
     UIVisual visual;
     glm::vec2 uvMin{0};
     glm::vec2 uvMax{1};
+    entt::entity previewEntity = entt::null;
 };
 
 struct UITextComponent
@@ -155,7 +156,9 @@ namespace SceneUI
     public:
         void PrepareFonts(Engine& engine);
         void Draw(Engine& engine, ImDrawList& draw, glm::vec2 origin, glm::vec2 viewportSize);
+        void RenderCharacterPreview(Engine& engine);
     private:
+        entt::entity mPreviewEntity = entt::null;
         std::unordered_map<std::string, ImFont*> mFonts;
         std::unordered_map<std::string, TextureID> mTextures;
         std::string mAssetRoot;

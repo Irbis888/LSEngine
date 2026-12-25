@@ -1,6 +1,7 @@
 #include "SceneUI.h"
 #include "Engine.h"
 #include "AssetPaths.h"
+#include "Animation.h"
 #include "ScriptSystem.h"
 #include <imgui.h>
 #include <algorithm>
@@ -190,6 +191,15 @@ bool SceneUI::Pointer::Update(Engine& engine, glm::vec2 viewportSize, glm::vec2 
     const auto layout = Layout(registry, viewportSize, modal ? LayoutMode::Paused : LayoutMode::Playing);
     const bool inside = point.x >= 0 && point.y >= 0 && point.x < viewportSize.x && point.y < viewportSize.y;
     const auto target = inside ? HitTest(registry, layout, point, modal) : entt::null;
+    const auto rectangleIds = SceneUI::IndexRectIds(registry);
+    const auto icon = rectangleIds.find("HUD.RitualKnife.Icon");
+    const auto tooltip = rectangleIds.find("HUD.RitualKnife.Tooltip");
+    if (icon != rectangleIds.end() && tooltip != rectangleIds.end() &&
+        tooltip->second != entt::null)
+    {
+        auto& tooltipRectangle = registry.get<RectTransformComponent>(tooltip->second);
+        tooltipRectangle.visible = icon->second != entt::null && target == icon->second;
+    }
     const auto previousCapture = mPressed;
     const auto isButton = [&](entt::entity entity)
     {
@@ -249,6 +259,7 @@ void SceneUI::Pointer::Cancel(Engine& engine)
 
 void SceneUI::Renderer::PrepareFonts(Engine& engine)
 {
+    mPreviewEntity = entt::null;
     const auto root = AssetPaths::ToUtf8(engine.GetAssetRoot());
     if (mAssetRoot != root)
     {
@@ -267,10 +278,36 @@ void SceneUI::Renderer::PrepareFonts(Engine& engine)
         ImFont* font = nullptr;
         if (AssetPaths::IsInside(engine.GetAssetRoot(), path) && std::filesystem::is_regular_file(path))
         {
-            font = ImGui::GetIO().Fonts->AddFontFromFileTTF(AssetPaths::ToUtf8(path).c_str(), 24);
+            font = ImGui::GetIO().Fonts->AddFontFromFileTTF(
+                AssetPaths::ToUtf8(path).c_str(), 24.0f, nullptr,
+                ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
         }
         mFonts.emplace(text.font, font);
     }
+}
+
+void SceneUI::Renderer::RenderCharacterPreview(Engine& engine)
+{
+    const auto& registry = engine.GetRegistry();
+    if (!registry.valid(mPreviewEntity))
+    {
+        return;
+    }
+    const auto* mesh = registry.try_get<MeshComponent>(mPreviewEntity);
+    if (!mesh || !mesh->meshID)
+    {
+        return;
+    }
+    MeshPreview preview;
+    preview.mesh = mesh->meshID;
+    preview.yaw = -0.5f;
+    preview.pitch = 0.06f;
+    preview.zoom = 0.95f;
+    if (const auto* animation = registry.try_get<AnimationComponent>(mPreviewEntity))
+    {
+        preview.pose = animation->palette;
+    }
+    engine.GetRenderer().DrawCharacterPreview(preview);
 }
 
 void SceneUI::Renderer::Draw(Engine& engine, ImDrawList& draw, glm::vec2 origin, glm::vec2 viewportSize)
@@ -283,6 +320,11 @@ void SceneUI::Renderer::Draw(Engine& engine, ImDrawList& draw, glm::vec2 origin,
     for (const auto& element : layout)
     {
         const auto* image = registry.try_get<UIImageComponent>(element.entity);
+        const auto& rect = registry.get<RectTransformComponent>(element.entity);
+        if (rect.id == "HUD.TacticalPause" && !engine.IsTacticallyPaused())
+        {
+            continue;
+        }
         const auto* button = registry.try_get<UIButtonComponent>(element.entity);
         const auto* text = registry.try_get<UITextComponent>(element.entity);
         const UIVisual* visual = image ? &image->visual : nullptr;
@@ -298,7 +340,23 @@ void SceneUI::Renderer::Draw(Engine& engine, ImDrawList& draw, glm::vec2 origin,
             const auto bottomRight = ToImVec(origin + element.Point(element.size));
             const auto bottomLeft = ToImVec(origin + element.Point({0, element.size.y}));
             const ImU32 color = ToColor(visual->color);
-            if (visual->texture.empty())
+            uint64_t previewTexture = 0;
+            if (image && registry.valid(image->previewEntity) &&
+                (mPreviewEntity == entt::null || mPreviewEntity == image->previewEntity))
+            {
+                const auto* mesh = registry.try_get<MeshComponent>(image->previewEntity);
+                if (mesh && mesh->meshID && engine.GetResources().GetMesh(mesh->meshID).state == ResourceState::Ready)
+                {
+                    previewTexture = engine.GetRenderer().CharacterPreviewTexture();
+                    mPreviewEntity = image->previewEntity;
+                }
+            }
+            if (previewTexture)
+            {
+                draw.AddImageQuad(ImTextureID(previewTexture), topLeft, topRight, bottomRight, bottomLeft,
+                    {0, 0}, {1, 0}, {1, 1}, {0, 1}, color);
+            }
+            else if (visual->texture.empty())
             {
                 draw.AddQuadFilled(topLeft, topRight, bottomRight, bottomLeft, color);
             }

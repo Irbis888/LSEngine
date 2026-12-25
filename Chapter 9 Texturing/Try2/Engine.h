@@ -34,7 +34,8 @@ private:
     {
         None,
         GameUI,
-        SceneUI
+        SceneUI,
+        Tactical
     };
     ModalPause mModalPause = ModalPause::None;
     uint64_t mGameplayInputGeneration = 1;
@@ -122,6 +123,8 @@ public:
     bool IsGameplayPaused() const;
     bool IsScenePauseMenuOpen() const;
     bool ToggleScenePauseMenu(bool hasPauseMenu);
+    bool ToggleTacticalPause();
+    bool IsTacticallyPaused() const { return IsPlaying() && mModalPause == ModalPause::Tactical; }
     bool SetScenePauseMenuOpen(bool open, bool hasPauseMenu);
     void SetGameUIModal(bool modal);
     uint64_t GetGameplayInputGeneration() const

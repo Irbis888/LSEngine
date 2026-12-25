@@ -396,6 +396,17 @@ bool Engine::ToggleScenePauseMenu(bool hasPauseMenu)
     return SetScenePauseMenuOpen(!IsScenePauseMenuOpen(), hasPauseMenu);
 }
 
+bool Engine::ToggleTacticalPause()
+{
+    if (!IsPlaying() || IsSceneLoading() || IsQuitRequested() ||
+        (mModalPause != ModalPause::None && mModalPause != ModalPause::Tactical))
+    {
+        return false;
+    }
+    ChangeModalPause(IsTacticallyPaused() ? ModalPause::None : ModalPause::Tactical);
+    return true;
+}
+
 void Engine::InvalidateGameplayInput()
 {
     ++mGameplayInputGeneration;
@@ -455,7 +466,8 @@ void Engine::SetGameUIModal(bool modal)
 {
     // Both UI systems use the same simulation gate. An open SceneUI modal
     // owns input until it closes; the legacy GameUI screen stack is preserved.
-    if (mModalPause != ModalPause::SceneUI && !IsSceneLoading() && !IsQuitRequested())
+    if (mModalPause != ModalPause::SceneUI && mModalPause != ModalPause::Tactical &&
+        !IsSceneLoading() && !IsQuitRequested())
     {
         ChangeModalPause(modal && IsPlaying() ? ModalPause::GameUI : ModalPause::None);
     }

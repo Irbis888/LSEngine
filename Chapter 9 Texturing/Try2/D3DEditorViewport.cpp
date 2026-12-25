@@ -64,7 +64,7 @@ uint64_t D3DRenderAdapter::ResizeEditorViewport(uint32_t width, uint32_t height)
 }
 
 std::unique_ptr<D3DRenderAdapter::EditorTarget> D3DRenderAdapter::CreateEditorTarget(
-    uint32_t width, uint32_t height, UINT srvIndex, bool picking)
+    uint32_t width, uint32_t height, UINT srvIndex, bool picking, bool preserveAlpha)
 {
     auto target = std::make_unique<EditorTarget>();
     target->width = width;
@@ -108,7 +108,7 @@ std::unique_ptr<D3DRenderAdapter::EditorTarget> D3DRenderAdapter::CreateEditorTa
     D3D12_SHADER_RESOURCE_VIEW_DESC shaderView = {};
     shaderView.Format = mBackBufferFormat;
     shaderView.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
-    shaderView.Shader4ComponentMapping = picking ? D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING :
+    shaderView.Shader4ComponentMapping = picking || preserveAlpha ? D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING :
         D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(0, 1, 2, D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1);
     shaderView.Texture2D.MipLevels = 1;
     auto descriptor = CD3DX12_CPU_DESCRIPTOR_HANDLE(mCbvSrvUavHeap->GetCPUDescriptorHandleForHeapStart(), target->srvIndex, mCbvSrvUavDescriptorSize);
@@ -283,7 +283,25 @@ void D3DRenderAdapter::DrawMeshPreview(const MeshPreview& preview)
     }
 }
 
-void D3DRenderAdapter::RenderPreview(EditorTarget& target, UINT passIndex, const MeshPreview& preview, bool materialSphere)
+uint64_t D3DRenderAdapter::CharacterPreviewTexture()
+{
+    if (!mCharacterPreview)
+    {
+        mCharacterPreview = CreateEditorTarget(384, 384, 999, false, true);
+    }
+    return GetGPUDescriptorHandle(mCharacterPreview->srvIndex).ptr;
+}
+
+void D3DRenderAdapter::DrawCharacterPreview(const MeshPreview& preview)
+{
+    if (mCharacterPreview)
+    {
+        RenderPreview(*mCharacterPreview, 4, preview, false, true);
+    }
+}
+
+void D3DRenderAdapter::RenderPreview(EditorTarget& target, UINT passIndex, const MeshPreview& preview, bool materialSphere,
+    bool transparent)
 {
     const auto* gpuMesh = GetMeshGPU(preview.mesh);
     if (!gpuMesh)
@@ -302,7 +320,7 @@ void D3DRenderAdapter::RenderPreview(EditorTarget& target, UINT passIndex, const
     mCommandList->ResourceBarrier(1, &barrier);
     const auto renderView = target.rtvHeap->GetCPUDescriptorHandleForHeapStart();
     const auto depthView = target.dsvHeap->GetCPUDescriptorHandleForHeapStart();
-    const float background[] = {0.14f, 0.16f, 0.19f, 1.0f};
+    const float background[] = {0.14f, 0.16f, 0.19f, transparent ? 0.0f : 1.0f};
     mCommandList->OMSetRenderTargets(1, &renderView, TRUE, &depthView);
     mCommandList->ClearRenderTargetView(renderView, background, 0, nullptr);
     mCommandList->ClearDepthStencilView(depthView, D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL, 1, 0, 0, nullptr);
@@ -353,7 +371,12 @@ void D3DRenderAdapter::RenderPreview(EditorTarget& target, UINT passIndex, const
         ? TransformComponent{{0, 0, 0}, {0.12f, preview.yaw, 0}, {2, 2, 2}}
         : TransformComponent{{0, 0, 0}, {0, 0, 0}, {1, 1, 1}};
     SetTransform(transform);
-    SetSkinPalette(mesh.animation ? std::span<const SkinMatrix>(mesh.animation->bindPalette) : std::span<const SkinMatrix>());
+    auto palette = preview.pose;
+    if (palette.empty() && mesh.animation)
+    {
+        palette = mesh.animation->bindPalette;
+    }
+    SetSkinPalette(palette);
     for (bool blended : {false, true})
     {
         for (uint32_t index = 0; index < mesh.submeshes.size(); ++index)
