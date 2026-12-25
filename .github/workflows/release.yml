@@ -75,6 +75,16 @@ jobs:
           ./tools/PackageRelease.ps1 -OutputDirectory (Join-Path $env:RUNNER_TEMP 'release') `
               -BuildId $env:RELEASE_BUILD_ID -CommitSha $env:RELEASE_COMMIT_SHA
 
+      - name: Smoke-test the game ZIP
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          $zipPath = Join-Path $env:RUNNER_TEMP 'release/LSEngine-win-x64.zip'
+          ./tests/RunBallFieldTests.ps1 -ZipPath $zipPath -StartupSmoke
+
       - name: Transfer the two ZIPs to the publication job
         if: github.ref_type == 'tag'
         uses: actions/upload-artifact@v7

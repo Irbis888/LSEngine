@@ -101,6 +101,10 @@ public:
         mEditorValidation->renderStateTest = renderStateTest;
     }
     void SetProjectSmoke(const std::string& mode) { mProjectSmoke = mode; }
+    void EnableGameStartupSmoke()
+    {
+        mGameStartupSmoke = true;
+    }
 
 private:
     std::unique_ptr<GameUI> mGameUI;
@@ -140,6 +144,20 @@ private:
         {
             mEditorValidation->AfterOverlay(*static_cast<D3DRenderAdapter*>(mRenderAdapter.get()));
         }
+        if (mGameStartupSmoke && !mEngine->IsSceneLoading())
+        {
+            const auto& sceneError = mEngine->GetSceneLoadProgress().error;
+            if (!sceneError.empty())
+            {
+                std::cerr << "GAME_STARTUP_SMOKE_FAIL: " << sceneError << std::endl;
+                PostQuitMessage(EXIT_FAILURE);
+            }
+            else if (mEngine->IsPlaying())
+            {
+                std::cout << "GAME_STARTUP_SMOKE_PASS: " << mEngine->GetScenePath() << std::endl;
+                PostQuitMessage(EXIT_SUCCESS);
+            }
+        }
     }
     std::wstring mPlayTitle;
     uint64_t mPlayTitleGeneration = 0;
@@ -154,6 +172,7 @@ private:
     void CheckBallfieldUISmoke();
     int mUISmokeStage = 0;
     bool mGameSmoke = false;
+    bool mGameStartupSmoke = false;
     int mGameSteps = 0;
     float mBallMaxX = 0;
     bool mGoalSeen = false, mKickoffSeen = false;
@@ -770,6 +789,7 @@ namespace
     //            [--play-manifest <game.json>] [--no-hot-reload]
     //   Try2.exe [--project <p>] --game <manifest> standalone game from a game.json manifest
     //   Test modes: --lua-smoke, --terrain-smoke, --game-smoke <manifest>, --project-smoke create|reopen
+    //   --game-startup-smoke <manifest> loads the game, draws the startup scene and exits.
     struct Options
     {
         std::wstring project, newProject, projectName, scene, game;
@@ -779,6 +799,7 @@ namespace
         bool editorPreview = false;
         bool materialSmoke = false;
         bool renderStateSmoke = false;
+        bool gameStartupSmoke = false;
         std::string projectSmoke;
     };
 
@@ -801,7 +822,12 @@ namespace
             else if (a == L"--scene") o.scene = value(i);
             else if (a == L"--no-hot-reload") o.noHotReload = true;
             else if (a == L"--show-editor") o.showEditor = true;
-            else if (a == L"--game" || a == L"--game-smoke") { o.gameSmoke = a == L"--game-smoke"; o.game = value(i); }
+            else if (a == L"--game" || a == L"--game-smoke" || a == L"--game-startup-smoke")
+            {
+                o.gameSmoke = a == L"--game-smoke";
+                o.gameStartupSmoke = a == L"--game-startup-smoke";
+                o.game = value(i);
+            }
             else if (a == L"--lua-smoke") o.luaSmoke = true;
             else if (a == L"--material-smoke") o.materialSmoke = true;
             else if (a == L"--render-state-smoke")
@@ -838,14 +864,15 @@ int main(int argc, char** argv)
     bool quietErrors = false; // Hidden test runs report on stderr instead of a dialog.
     try
     {
-        ConfigureRuntimeDirectory(); // Engine files (shaders) are read relative to the engine folder.
         int argumentCount = 0;
         auto** arguments = CommandLineToArgvW(GetCommandLineW(), &argumentCount);
         if (!arguments) throw std::runtime_error("Cannot parse command line");
         std::vector<std::wstring> args(arguments, arguments + argumentCount);
         LocalFree(arguments);
         const Options options = ParseOptions(args);
-        quietErrors = options.renderStateSmoke || options.materialSmoke || options.editorPreview || options.editorSmoke || options.terrainSmoke || !options.projectSmoke.empty();
+        quietErrors = options.renderStateSmoke || options.materialSmoke || options.editorPreview ||
+            options.editorSmoke || options.terrainSmoke || options.gameStartupSmoke || !options.projectSmoke.empty();
+        ConfigureRuntimeDirectory(); // Engine files (shaders) are read relative to the engine folder.
 
         // Every run works inside one project; without --project it is the engine's sample project.
         ProjectInfo project;
@@ -905,6 +932,10 @@ int main(int argc, char** argv)
 
         HINSTANCE hInstance = GetModuleHandle(nullptr);
         TestApp theApp(hInstance, options.luaSmoke, gameScene, title, options.gameSmoke, options.terrainSmoke);
+        if (options.gameStartupSmoke)
+        {
+            theApp.EnableGameStartupSmoke();
+        }
         if (options.editorSmoke || options.editorPreview || options.materialSmoke || options.renderStateSmoke)
         {
             theApp.SetEditorSmoke(options.editorPreview, options.materialSmoke, options.renderStateSmoke);
@@ -921,7 +952,9 @@ int main(int argc, char** argv)
         }
         if (!options.projectSmoke.empty()) theApp.SetProjectSmoke(options.projectSmoke);
         if (!theApp.Initialize())
-            return 0;
+        {
+            return options.gameStartupSmoke ? EXIT_FAILURE : EXIT_SUCCESS;
+        }
         if (!gameUI.empty())
         {
             theApp.LoadGameUI(gameUI, manifestScene);

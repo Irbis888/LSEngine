@@ -64,3 +64,45 @@ msbuild 'Chapter 9 Texturing/Try2/Try2.sln' /m:1 /nodeReuse:false /p:Configurati
 if ($LASTEXITCODE -ne 0) { throw 'MSBuild failed.' }
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File './tools/PackageRelease.ps1' -OutputDirectory './x64/release-check' -BuildId $buildId -CommitSha $commitSha
 ```
+
+### Check a release crash stack
+
+For the lab demo, extract the game and symbols ZIPs separately and use a dump from the matching game.
+Run the check on the machine that produced the x64 dump so it can also use the matching Windows system modules.
+The script uses the Visual Studio C++ toolchain and Windows SDK to build a temporary DbgHelp analyzer.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File './tools/CheckCrashStack.ps1' -DumpPath './report/crash.dmp' -ExePath './game/Try2.exe' -PdbPath './symbols/Try2.pdb' -ExpectedFunction 'CrashReporter::TestAccessViolation' -ExpectedFile 'CrashReporter.cpp' -ExpectedLine 292
+```
+
+For `lab5-v1-fix` and the Access violation scenario, expect the function, file and line above and exit code `0`.
+Repeat with the same dump and EXE and `Try2.pdb` from `lab5-v2` to show a symbol mismatch and a nonzero exit code.
+
+### Test the released game ZIP
+
+Run the Ball Field integration test with the game ZIP from GitHub Releases.
+The test extracts a fresh copy under the Windows temporary directory, runs the packaged EXE and checks the in-game UI, a goal and the next kickoff.
+It prints the location of the extracted files and game logs.
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File './tests/RunBallFieldTests.ps1' -ZipPath './LSEngine-win-x64.zip'
+$LASTEXITCODE
+```
+
+For the failure demo, repeat with `-RemoveProbeTexture`. The test deletes `Assets/Textures/UI/BallFieldProbe.png`
+from its new extracted copy before starting the game. It reports the missing texture and exits with a nonzero code.
+
+### Smoke-test the release ZIP in GitHub Actions
+
+On a release tag, **Smoke-test the game ZIP** runs after packaging and before the release assets are uploaded.
+It extracts the ZIP under `RUNNER_TEMP` outside the checkout and launches its EXE.
+The game's startup smoke mode loads and draws the scene from the bundled manifest, then requests normal shutdown.
+The step requires the expected scene marker, exit code 0 and an empty crash report directory for that run.
+
+To run the same check locally, use a game ZIP built with the startup smoke mode:
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File './tests/RunBallFieldTests.ps1' -ZipPath './LSEngine-win-x64.zip' -StartupSmoke
+```
+
+For the demo, open the tag run's **build → Smoke-test the game ZIP** step and show the PASS line with the scene, exit code and report result.
